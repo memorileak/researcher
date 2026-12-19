@@ -70,26 +70,26 @@ Every task also meets: prettier-formatted, AGENTS.md style (unhappy, no `any`/`a
 
 ## Phase 3: Report logic
 
-- [ ] **T10: Word and token estimation, budget** (XS)
+- [x] **T10: Word and token estimation, budget** (XS)
   - Acceptance: `countWords`, `estimateTokens = ceil(words × 1.5)`, `inputBudget(contextTokens, maxFinalReportWords)` with the 1000 overhead constant.
   - Verify: unit tests, including multi-space, newline and empty input.
   - Files: `src/lib/tokens.ts` + test
   - Deps: T1
 
-- [ ] **T11: Batching and map-reduce driver** (M)
+- [x] **T11: Batching and map-reduce driver** (M)
   - Acceptance: `batchByBudget` packs in order; a finding bigger than the budget fails; `reduceToReport(items, budget, llm)` makes a single call when it fits, otherwise map, then merge/repeat; a round that does not shrink fails loudly.
   - Verify: tests with a fake `llm`: single-call path, multi-batch path (call counts and order), non-shrinking fake throws, oversized item throws.
   - Files: `src/lib/mapReduce.ts` + test; report prompts in `src/lib/prompt.ts`
   - Deps: T7, T8, T10
 
-- [ ] **T12: Sources section renderer** (XS)
+- [x] **T12: Sources section renderer** (XS)
   - Acceptance: `renderSources(findings)` gives `## Sources`, one subsection per finding in order, `- [title](url)` lines; a finding with no results is rendered without a crash.
   - Verify: unit test with duplicate URLs across findings.
   - Files: `src/lib/sources.ts` + test
   - Deps: T2
 
 ### Checkpoint: Report logic
-- [ ] Single-call and map-reduce paths both covered; review with human.
+- [x] Single-call and map-reduce paths both covered; review with human.
 
 ## Phase 4: Nodes
 

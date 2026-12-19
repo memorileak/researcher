@@ -107,3 +107,40 @@ function stripFence(text: string): string {
   const m = /^\s*```(?:json)?\s*([\s\S]*?)\s*```\s*$/.exec(text);
   return m?.[1] ?? text;
 }
+
+export function findingToItem(finding: Finding): string {
+  return `### ${finding.query}\n${finding.summary}`;
+}
+
+export function buildFinalReportPrompt(
+  items: string[],
+  maxWords: number,
+): string {
+  return [
+    "You are writing a research report from research notes.",
+    `Research notes:\n\n${items.join("\n\n")}`,
+    [
+      "Write a single coherent Markdown research report that combines the notes above.",
+      `The report must be at most ${maxWords} words.`,
+      "Use headings, merge overlapping points and keep the key facts.",
+      "Do not invent URLs or facts. Do not include a Sources section; it is appended separately.",
+      "Respond with the Markdown report only.",
+    ].join("\n"),
+  ].join("\n\n");
+}
+
+export function buildPartialReportPrompt(
+  items: string[],
+  maxWords: number,
+): string {
+  return [
+    "You are condensing research notes as one part of a larger report.",
+    `Research notes:\n\n${items.join("\n\n")}`,
+    [
+      "Condense the notes above into Markdown, keeping the key facts and the headings.",
+      `The result must be at most ${maxWords} words.`,
+      "Do not invent URLs or facts. Do not include a Sources section.",
+      "Respond with the Markdown only.",
+    ].join("\n"),
+  ].join("\n\n");
+}
