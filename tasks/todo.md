@@ -35,38 +35,38 @@ Every task also meets: prettier-formatted, AGENTS.md style (unhappy, no `any`/`a
 
 ## Phase 2: I/O libraries and pure helpers
 
-- [ ] **T5: CLI args and env parsing** (M)
+- [x] **T5: CLI args and env parsing** (M)
   - Acceptance: `new --query ... [--slug]` and `resume <slug>`, the four param flags (kebab-case), unknown flags and missing subcommand/args fail with usage; env parsed into `Env`; resume flags override the saved config.
   - Verify: tests for each subcommand, repeated `--query`, bad numbers, and unknown flags.
   - Files: `src/lib/cli.ts` + test
   - Deps: T3
 
-- [ ] **T6: Brave client** (S)
+- [x] **T6: Brave client** (S)
   - Acceptance: `braveSearch(env, query, topK, fetchFn)` calls the correct URL, `count`, and `X-Subscription-Token`; maps `web.results` to `SearchResult[]` via `parse`; HTTP error or malformed body throws with a trace that excludes the API key.
   - Verify: stub-fetch tests for success, an HTTP 500, a malformed body, zero results.
   - Files: `src/lib/brave.ts` + test
   - Deps: T2, T3
 
-- [ ] **T7: LLM client** (S)
+- [x] **T7: LLM client** (S)
   - Acceptance: `chat(env, messages, fetchFn)` posts to `{baseUrl}/chat/completions` with bearer auth and returns the content string; HTTP error or missing content throws; the key is never logged.
   - Verify: stub-fetch tests: success, HTTP 429, an empty choices array.
   - Files: `src/lib/llm.ts` + test
   - Deps: T3
 
-- [ ] **T8: Summarize prompt and response parsing** (M)
+- [x] **T8: Summarize prompt and response parsing** (M)
   - Acceptance: `buildSummaryPrompt` omits the parent section for the first query, includes parent query and summary otherwise, includes the numbered results, the full explored list, the word and query limits; `parseSummaryResponse` handles plain and fenced JSON, rejects non-JSON or a wrong shape.
   - Verify: unit tests for both prompt variants (string contains/not-contains) and response parsing.
   - Files: `src/lib/prompt.ts` + test
   - Deps: T2
 
-- [ ] **T9: Review file render/parse and wait for `done`** (M)
+- [x] **T9: Review file render/parse and wait for `done`** (M)
   - Acceptance: `renderReviewFile` matches the spec format (comment header, explored as `#` lines, recommended as plain lines); `parseReviewFile` ignores `#` and blank lines and trims; `waitForDone(ask)` loops until `done` (case-insensitive, trimmed) using an injected `ask` function; the console message matches the spec.
   - Verify: tests for round-trip, edits, empty list, comments only, `Done`/` done `/other-then-done.
   - Files: `src/lib/review.ts` + test; readline wiring in `src/lib/cli.ts`
   - Deps: T2
 
 ### Checkpoint: I/O libraries
-- [ ] All lib tests pass with stubs; no network used; review with human.
+- [x] All lib tests pass with stubs; no network used; review with human.
 
 ## Phase 3: Report logic
 
