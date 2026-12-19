@@ -4,7 +4,7 @@
   "description": "",
   "main": "dist/index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node ./script/build.js && node --test \"dist/**/*.test.js\"",
     "build": "node ./script/build.js"
   },
   "keywords": [],
@@ -19,6 +19,7 @@
   },
   "type": "module",
   "devDependencies": {
+    "@types/node": "^26.6.12",
     "prettier": "^3.10.3",
     "typescript": "^7.1.2"
   },

@@ -1,0 +1,58 @@
+import {assert, Trace} from "unhappy";
+import {asRecord, isPositiveInt} from "../lib/parse.js";
+
+export class Config {
+  searchTopK: number | undefined;
+  maxSummaryWords: number | undefined;
+  maxRecommendedQueries: number | undefined;
+  maxFinalReportWords: number | undefined;
+
+  static new(): Config {
+    const o = new Config();
+    o.searchTopK = undefined;
+    o.maxSummaryWords = undefined;
+    o.maxRecommendedQueries = undefined;
+    o.maxFinalReportWords = undefined;
+    return o;
+  }
+
+  static defaults(): Config {
+    return Config.parse({});
+  }
+
+  static parse(raw: unknown): Config {
+    const fmsg = (...m: (string | Trace)[]) => `[Config.parse] ${m.join("; ")}`;
+    const trc = Trace.new();
+    trc.push("raw", raw);
+    const rec = asRecord(raw, fmsg, trc);
+
+    const o = Config.new();
+    o.searchTopK = positiveOrDefault(rec["searchTopK"], 10, "searchTopK");
+    o.maxSummaryWords = positiveOrDefault(
+      rec["maxSummaryWords"],
+      500,
+      "maxSummaryWords",
+    );
+    o.maxRecommendedQueries = positiveOrDefault(
+      rec["maxRecommendedQueries"],
+      5,
+      "maxRecommendedQueries",
+    );
+    o.maxFinalReportWords = positiveOrDefault(
+      rec["maxFinalReportWords"],
+      5000,
+      "maxFinalReportWords",
+    );
+    return o;
+  }
+}
+
+function positiveOrDefault(v: unknown, dflt: number, name: string): number {
+  const fmsg = (...m: (string | Trace)[]) => `[Config.parse] ${m.join("; ")}`;
+  if (v === undefined) return dflt;
+  assert(
+    isPositiveInt(v),
+    fmsg("Must be a positive integer", `${name}=${JSON.stringify(v)}`),
+  );
+  return v;
+}

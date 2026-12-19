@@ -1,0 +1,94 @@
+import assert from "node:assert/strict";
+import {test} from "node:test";
+import {Config} from "./Config.js";
+import {Env} from "./Env.js";
+import {ResearchState} from "./ResearchState.js";
+
+const goodEnv = {
+  BRAVE_API_KEY: "b",
+  LLM_API_KEY: "l",
+  LLM_MODEL: "m",
+  LLM_CONTEXT_TOKENS: "8000",
+};
+
+test("Env.parse reads vars and applies the default base url", () => {
+  const e = Env.parse(goodEnv);
+  assert.equal(e.llmBaseUrl, "https://api.openai.com/v1");
+  assert.equal(e.llmContextTokens, 8000);
+});
+
+test("Env.parse strips trailing slashes from a custom base url", () => {
+  assert.equal(
+    Env.parse({...goodEnv, LLM_BASE_URL: "http://x/v1/"}).llmBaseUrl,
+    "http://x/v1",
+  );
+});
+
+test("Env.parse fails for each missing or invalid variable", () => {
+  for (const key of Object.keys(goodEnv)) {
+    const bad: Record<string, string | undefined> = {...goodEnv};
+    delete bad[key];
+    assert.throws(() => Env.parse(bad), new RegExp(key));
+  }
+  for (const v of ["0", "-5", "1.5", "abc"]) {
+    assert.throws(
+      () => Env.parse({...goodEnv, LLM_CONTEXT_TOKENS: v}),
+      /LLM_CONTEXT_TOKENS/,
+    );
+  }
+});
+
+test("ResearchState.start seeds queue and explored from the queries", () => {
+  const s = ResearchState.start("slug", ["a", "b"], Config.defaults());
+  assert.deepEqual(
+    s.queue?.map((q) => q.query),
+    ["a", "b"],
+  );
+  assert.deepEqual([...(s.explored ?? [])], ["a", "b"]);
+  assert.equal(s.queue?.[0]?.parentQuery, "");
+  assert.equal(s.status, "running");
+});
+
+test("ResearchState round-trips through JSON", () => {
+  const s = ResearchState.start("slug", ["a"], Config.defaults());
+  const back = ResearchState.parse(JSON.parse(JSON.stringify(s)));
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(back)),
+    JSON.parse(JSON.stringify(s)),
+  );
+  assert.ok(back.explored instanceof Set);
+});
+
+test("ResearchState.parse rejects unknown version and bad status", () => {
+  const raw = JSON.parse(
+    JSON.stringify(ResearchState.start("s", ["a"], Config.defaults())),
+  );
+  assert.throws(() => ResearchState.parse({...raw, version: 2}), /version/);
+  assert.throws(() => ResearchState.parse({...raw, status: "x"}), /status/);
+  assert.throws(
+    () => ResearchState.parse({...raw, queue: [{query: ""}]}),
+    /queue\[0\]/,
+  );
+});
+
+test("ResearchState.parse restores pendingReview", () => {
+  const raw = JSON.parse(
+    JSON.stringify(ResearchState.start("s", ["a"], Config.defaults())),
+  );
+  const pending = {
+    item: {query: "a", parentQuery: "", parentSummary: ""},
+    finding: {
+      query: "a",
+      parentQuery: "",
+      summary: "s",
+      results: [],
+      recommendedQueries: ["x"],
+    },
+  };
+  const s = ResearchState.parse({...raw, pendingReview: pending});
+  assert.equal(s.pendingReview?.finding?.summary, "s");
+  assert.throws(
+    () => ResearchState.parse({...raw, pendingReview: {item: 1}}),
+    /pendingReview/,
+  );
+});
