@@ -134,25 +134,25 @@ Every task also meets: prettier-formatted, AGENTS.md style (unhappy, no `any`/`a
 
 ## Phase 5: Flow, entry, end-to-end
 
-- [ ] **T19: Flow wiring and CLI entry** (M)
+- [x] **T19: Flow wiring and CLI entry** (M)
   - Acceptance: `researchFlow` connects the nodes per the spec diagram (`continue` → Pick, `finish` → Report, `review` → ReviewQueries); `src/index.ts` parses args/env, builds `Shared`, runs the flow, prints the report path, and catches once with `errmsg` and a non-zero exit.
   - Verify: `pnpm build`; `node dist/index.js` with no args prints usage and exits 1; missing env gives a clear error.
   - Files: `src/flow/researchFlow.ts`, `src/index.ts`
   - Deps: T13–T18
 
-- [ ] **T20: Integration tests (stubbed network)** (M)
+- [x] **T20: Integration tests (stubbed network)** (M)
   - Acceptance: the criteria in SPEC "Testing Strategy: Integration" pass: a 2-iteration run to a report, stop on an empty list, resume with and without `pendingReview`, a `done` resume makes no API calls, forced map-reduce, duplicates re-explored; resume after a simulated failure at each persisted boundary.
   - Verify: `pnpm test`.
   - Files: `src/flow/researchFlow.test.ts`, fixtures
   - Deps: T19
 
-- [ ] **T21: Manual smoke test and README usage** (S)
+- [x] **T21: Manual smoke test and README usage** (S)
   - Acceptance: with real keys, a 1-iteration run produces a sensible `report.md` with Sources; Ctrl-C then `resume` works. Usage and env documented in the SPEC Commands section (no new README unless asked).
   - Verify: manual run recorded in the task notes; mark SPEC V1 done.
   - Files: `SPEC.md` (touch-ups only)
   - Deps: T20
 
 ### Checkpoint: Complete
-- [ ] All 11 + 8a SPEC success criteria met
-- [ ] `pnpm test` and `pnpm build` pass
-- [ ] Ready for review
+- [x] All 11 + 8a SPEC success criteria met
+- [x] `pnpm test` and `pnpm build` pass
+- [x] Ready for review

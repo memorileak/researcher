@@ -297,10 +297,24 @@ test("EnqueueNode: enqueues with parent info; duplicates are explored again", as
   });
 });
 
-test("EnqueueNode: an empty list stops even with a non-empty queue", async () => {
+test("EnqueueNode: an empty list continues while the queue is non-empty", async () => {
   await withTmp(async (dir) => {
     const state = startState("e", ["a", "b"]);
     state.queue = state.queue?.slice(1) ?? [];
+    state.pendingReview = pending("a", "s", []);
+    const shared = makeShared(dir, {state});
+    shared.nextQueries = [];
+    assert.equal(await new EnqueueNode().run(shared), "continue");
+    const saved = await loadState(dir, "e");
+    assert.equal(saved.status, "running");
+    assert.equal(saved.queue?.length, 1);
+  });
+});
+
+test("EnqueueNode: an empty list with an empty queue finishes", async () => {
+  await withTmp(async (dir) => {
+    const state = startState("e", ["a"]);
+    state.queue = [];
     state.pendingReview = pending("a", "s", []);
     const shared = makeShared(dir, {state});
     shared.nextQueries = [];

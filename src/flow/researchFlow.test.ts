@@ -1,0 +1,298 @@
+import assert from "node:assert/strict";
+import {readFile, writeFile} from "node:fs/promises";
+import {test} from "node:test";
+import {
+  makeShared,
+  startState,
+  stubFetch,
+  summaryReply,
+  withTmp,
+} from "../nodes/testUtil.js";
+import type {Stub} from "../nodes/testUtil.js";
+import {loadState, reportPath, reviewPath, saveState} from "../lib/store.js";
+import {Command} from "../struct/Command.js";
+import {Finding} from "../struct/Finding.js";
+import {PendingReview} from "../struct/PendingReview.js";
+import {QueueItem} from "../struct/QueueItem.js";
+import type {AskFn} from "../struct/Shared.js";
+import {buildResearchFlow} from "./researchFlow.js";
+
+const LONG = Array.from({length: 150}, () => "word").join(" ");
+
+function recommend(prompt: string): string {
+  const recs: Record<string, string[]> = {a: ["x"], x: [], b: ["y"]};
+  const m = /Current query: (.+)/.exec(prompt);
+  const q = m?.[1] ?? "";
+  return summaryReply(`summary of ${q}`, recs[q] ?? []);
+}
+
+function llm(prompt: string): string {
+  return prompt.includes("Current query:") ? recommend(prompt) : "REPORT BODY";
+}
+
+type Scripted = (n: number, file: string) => Promise<void>;
+
+function scriptedAsk(dir: string, slug: string, script: Scripted): AskFn {
+  let n = 0;
+  return async (prompt) => {
+    if (!prompt.includes("recommended queries")) return "done";
+    n += 1;
+    await script(n, reviewPath(dir, slug));
+    return "done";
+  };
+}
+
+async function run(
+  dir: string,
+  argv: string[],
+  stub: Stub,
+  ask: AskFn,
+  contextTokens?: number,
+) {
+  const shared = makeShared(dir, {
+    fetchFn: stub.fetchFn,
+    ask,
+    ...(contextTokens === undefined ? {} : {contextTokens}),
+  });
+  await buildResearchFlow(Command.parse(argv)).run(shared);
+  return shared;
+}
+
+test("flow: two iterations to a report with Sources", async () => {
+  await withTmp(async (dir) => {
+    const stub = stubFetch(llm);
+    const ask = scriptedAsk(dir, "s", async () => {});
+    await run(dir, ["new", "--query", "a", "--slug", "s"], stub, ask);
+
+    assert.deepEqual(stub.braveQueries, ["a", "x"]);
+    const report = await readFile(reportPath(dir, "s"), "utf8");
+    assert.match(report, /^REPORT BODY/);
+    assert.match(report, /### a\n- \[T a\]\(https:\/\/x\/a\)/);
+    assert.match(report, /### x\n- \[T x\]/);
+    const saved = await loadState(dir, "s");
+    assert.equal(saved.status, "done");
+    assert.equal(saved.findings?.length, 2);
+    assert.deepEqual([...(saved.explored ?? [])], ["a", "x"]);
+  });
+});
+
+test("flow: second prompt carries the parent query and summary", async () => {
+  await withTmp(async (dir) => {
+    const stub = stubFetch(llm);
+    await run(
+      dir,
+      ["new", "--query", "a", "--slug", "s"],
+      stub,
+      scriptedAsk(dir, "s", async () => {}),
+    );
+    const first = stub.llmPrompts[0] ?? "";
+    const second = stub.llmPrompts[1] ?? "";
+    assert.match(first, /no parent/);
+    assert.match(second, /Parent query: a/);
+    assert.match(second, /summary of a/);
+    assert.match(second, /- a\n- x/);
+  });
+});
+
+test("flow: an empty list keeps exploring queued queries until the queue is empty", async () => {
+  await withTmp(async (dir) => {
+    const stub = stubFetch(llm);
+    const ask = scriptedAsk(dir, "s", (_n, file) =>
+      writeFile(file, "# nothing\n"),
+    );
+    await run(
+      dir,
+      ["new", "--query", "a", "--query", "b", "--slug", "s"],
+      stub,
+      ask,
+    );
+
+    assert.deepEqual(stub.braveQueries, ["a", "b"]);
+    const saved = await loadState(dir, "s");
+    assert.equal(saved.status, "done");
+    assert.equal(saved.queue?.length, 0);
+    assert.equal(saved.findings?.length, 2);
+    assert.match(await readFile(reportPath(dir, "s"), "utf8"), /## Sources/);
+  });
+});
+
+test("flow: user edits are honored and duplicates are explored again", async () => {
+  await withTmp(async (dir) => {
+    const stub = stubFetch(llm);
+    const ask = scriptedAsk(dir, "s", async (n, file) => {
+      if (n === 1) await writeFile(file, "a\n# skip\n");
+      if (n === 2) await writeFile(file, "");
+    });
+    await run(dir, ["new", "--query", "a", "--slug", "s"], stub, ask);
+
+    assert.deepEqual(stub.braveQueries, ["a", "a"]);
+    const saved = await loadState(dir, "s");
+    assert.equal(saved.findings?.length, 2);
+    assert.deepEqual([...(saved.explored ?? [])], ["a"]);
+  });
+});
+
+test("flow: crash during review resumes at review without repeating calls", async () => {
+  await withTmp(async (dir) => {
+    const stub = stubFetch(llm);
+    const crash = scriptedAsk(dir, "s", async () => {
+      throw new Error("interrupted");
+    });
+    await assert.rejects(
+      () => run(dir, ["new", "--query", "a", "--slug", "s"], stub, crash),
+      /interrupted/,
+    );
+    const mid = await loadState(dir, "s");
+    assert.ok(mid.pendingReview !== undefined);
+    assert.equal(stub.braveQueries.length, 1);
+
+    const ok = scriptedAsk(dir, "s", async () => {});
+    await run(dir, ["resume", "s"], stub, ok);
+    assert.deepEqual(stub.braveQueries, ["a", "x"]);
+    const summaries = stub.llmPrompts.filter((p) =>
+      p.includes("Current query:"),
+    );
+    assert.equal(summaries.length, 2); // a once, x once
+    assert.equal((await loadState(dir, "s")).status, "done");
+  });
+});
+
+test("flow: crash during summarize re-runs only the in-flight query", async () => {
+  await withTmp(async (dir) => {
+    let fail = true;
+    const stub = stubFetch((p) => {
+      if (fail) throw new Error("llm down");
+      return llm(p);
+    });
+    await assert.rejects(
+      () =>
+        run(
+          dir,
+          ["new", "--query", "a", "--slug", "s"],
+          stub,
+          async () => "done",
+        ),
+      /llm down/,
+    );
+    const mid = await loadState(dir, "s");
+    assert.equal(mid.queue?.length, 1);
+    assert.equal(mid.findings?.length, 0);
+
+    fail = false;
+    await run(
+      dir,
+      ["resume", "s"],
+      stub,
+      scriptedAsk(dir, "s", async () => {}),
+    );
+    assert.equal((await loadState(dir, "s")).findings?.length, 2);
+  });
+});
+
+test("flow: resume from a saved pendingReview skips search and LLM summary", async () => {
+  await withTmp(async (dir) => {
+    const state = startState("s", ["a"]);
+    state.queue = [];
+    const p = PendingReview.new();
+    p.item = QueueItem.parse({query: "a", parentQuery: "", parentSummary: ""});
+    p.finding = Finding.parse({
+      query: "a",
+      parentQuery: "",
+      summary: "saved summary",
+      results: [{title: "T", url: "https://u", description: ""}],
+      recommendedQueries: ["x"],
+    });
+    state.findings = [p.finding];
+    state.explored = new Set(["a"]);
+    state.pendingReview = p;
+    await saveState(dir, state);
+
+    const stub = stubFetch(llm);
+    const ask = scriptedAsk(dir, "s", (_n, file) => writeFile(file, ""));
+    await run(dir, ["resume", "s"], stub, ask);
+    assert.deepEqual(stub.braveQueries, []);
+    assert.equal(stub.llmPrompts.length, 1); // report only
+    assert.match(await readFile(reportPath(dir, "s"), "utf8"), /### a/);
+  });
+});
+
+test("flow: resuming a finished research makes no API calls", async () => {
+  await withTmp(async (dir) => {
+    const stub = stubFetch(llm);
+    const ask = scriptedAsk(dir, "s", async () => {});
+    await run(dir, ["new", "--query", "a", "--slug", "s"], stub, ask);
+    const before = await readFile(reportPath(dir, "s"), "utf8");
+    const calls = stub.braveQueries.length + stub.llmPrompts.length;
+
+    await run(dir, ["resume", "s"], stub, async () => {
+      throw new Error("must not ask");
+    });
+    assert.equal(stub.braveQueries.length + stub.llmPrompts.length, calls);
+    assert.equal(await readFile(reportPath(dir, "s"), "utf8"), before);
+  });
+});
+
+test("flow: a done research without a report regenerates it", async () => {
+  await withTmp(async (dir) => {
+    const state = startState("s", ["a"]);
+    state.queue = [];
+    state.status = "done";
+    state.findings = [
+      Finding.parse({
+        query: "a",
+        parentQuery: "",
+        summary: "s",
+        results: [],
+        recommendedQueries: [],
+      }),
+    ];
+    await saveState(dir, state);
+    const stub = stubFetch(llm);
+    await run(dir, ["resume", "s"], stub, async () => "done");
+    assert.match(await readFile(reportPath(dir, "s"), "utf8"), /REPORT BODY/);
+  });
+});
+
+test("flow: a large set of summaries goes through map-reduce", async () => {
+  await withTmp(async (dir) => {
+    const stub = stubFetch((p) => {
+      if (p.includes("condensing")) return "short";
+      if (p.includes("Current query:")) {
+        const q = /Current query: (.+)/.exec(p)?.[1];
+        return summaryReply(LONG, q === "a" ? ["x", "y", "z"] : []);
+      }
+      return "FINAL";
+    });
+    const ask = scriptedAsk(dir, "s", async () => {});
+    // budget = 1285 - 15 - 1000 = 270 tokens; each summary ~ 225 tokens
+    await run(
+      dir,
+      ["new", "--query", "a", "--slug", "s", "--max-final-report-words", "10"],
+      stub,
+      ask,
+      1285,
+    );
+    const maps = stub.llmPrompts.filter((p) => p.includes("condensing"));
+    assert.ok(maps.length >= 2, `maps=${maps.length}`);
+    assert.match(await readFile(reportPath(dir, "s"), "utf8"), /^FINAL/);
+  });
+});
+
+test("flow: a context too small for the report fails at startup", async () => {
+  await withTmp(async (dir) => {
+    const stub = stubFetch(llm);
+    await assert.rejects(
+      () =>
+        run(
+          dir,
+          ["new", "--query", "a", "--slug", "s"],
+          stub,
+          async () => "done",
+          500,
+        ),
+      /too small/,
+    );
+    assert.equal(stub.braveQueries.length, 0);
+    await assert.rejects(() => loadState(dir, "s"), /Read state file/);
+  });
+});

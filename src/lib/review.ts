@@ -13,7 +13,7 @@ export function renderReviewFile(
     "#",
     "# Edit the list below. One query per line.",
     "# Lines starting with '#' are ignored.",
-    "# An empty list stops the research and generates the report.",
+    "# An empty list adds no new queries; queued queries are still explored.",
     ...recommended.map(oneLine),
   ];
   return lines.join("\n") + "\n";

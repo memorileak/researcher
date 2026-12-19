@@ -7,7 +7,15 @@ import {
   saveState,
   slugify,
 } from "../lib/store.js";
-import {needBaseDir, needConfig, needQueue, needSlug} from "../lib/shared.js";
+import {
+  needBaseDir,
+  needConfig,
+  needEnv,
+  needQueue,
+  needSlug,
+} from "../lib/shared.js";
+import {inputBudget} from "../lib/tokens.js";
+import type {Env} from "../struct/Env.js";
 import {Node} from "../lib/pocketflow.js";
 import type {Command} from "../struct/Command.js";
 import {Config} from "../struct/Config.js";
@@ -24,10 +32,11 @@ export class InitNode extends Node<Shared> {
 
   async post(shared: Shared): Promise<string> {
     const baseDir = needBaseDir(shared);
+    const env = needEnv(shared);
     shared.state =
       this.command.kind === "resume"
-        ? await resumeState(baseDir, this.command)
-        : await newState(baseDir, this.command);
+        ? await resumeState(baseDir, this.command, env)
+        : await newState(baseDir, this.command, env);
     return nextAction(baseDir, shared.state);
   }
 }
@@ -35,6 +44,7 @@ export class InitNode extends Node<Shared> {
 async function newState(
   baseDir: string,
   command: Command,
+  env: Env,
 ): Promise<ResearchState> {
   const fmsg = (...m: (string | Trace)[]) => `[InitNode.new] ${m.join("; ")}`;
   const trc = Trace.new();
@@ -46,6 +56,7 @@ async function newState(
   trc.push("slug", slug);
   await assertStateAbsent(baseDir, slug);
   const config = Config.parse(command.overrides ?? {});
+  assertBudget(env, config);
   const state = ResearchState.start(slug, queries, config);
   await saveState(baseDir, state);
   return state;
@@ -54,6 +65,7 @@ async function newState(
 async function resumeState(
   baseDir: string,
   command: Command,
+  env: Env,
 ): Promise<ResearchState> {
   const fmsg = (...m: (string | Trace)[]) =>
     `[InitNode.resume] ${m.join("; ")}`;
@@ -66,6 +78,7 @@ async function resumeState(
   if (Object.keys(overrides).length === 0) return state;
 
   state.config = Config.parse({...needConfig(state), ...overrides});
+  assertBudget(env, state.config);
   await saveState(baseDir, state);
   return state;
 }
@@ -87,4 +100,12 @@ async function doneAction(
 ): Promise<string> {
   const hasReport = await fileExists(reportPath(baseDir, needSlug(state)));
   return hasReport ? "exit" : "finish";
+}
+
+function assertBudget(env: Env, config: Config): void {
+  const fmsg = (...m: (string | Trace)[]) =>
+    `[InitNode.budget] ${m.join("; ")}`;
+  assert(env.llmContextTokens !== undefined, fmsg("No context tokens"));
+  assert(config.maxFinalReportWords !== undefined, fmsg("No report words"));
+  inputBudget(env.llmContextTokens, config.maxFinalReportWords);
 }

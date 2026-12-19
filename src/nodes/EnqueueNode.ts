@@ -29,7 +29,7 @@ export class EnqueueNode extends Node<Shared> {
       queue.push(toQueueItem(query, item.query, finding.summary));
       explored.add(query);
     }
-    const isStopping = shared.nextQueries.length === 0;
+    const isStopping = queue.length === 0;
     state.pendingReview = undefined;
     state.status = isStopping ? "reporting" : "running";
     await attempt(fmsg("Save state", trc), () =>

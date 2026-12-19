@@ -1,4 +1,4 @@
-# Spec: Researcher Agent — V1
+# Spec: Researcher Agent — V1 (implemented)
 
 ## Objective
 
@@ -13,7 +13,7 @@ A CLI AI agent that researches a list of topics by BFS traversal of queries, wit
 ```
 InitNode ─► PickQueryNode ─► SearchNode ─► SummarizeNode ─► ReviewQueriesNode ─► EnqueueNode
                ▲                                                                    │
-               │              "continue" (queue not empty and user did not stop)    │
+               │              "continue" (queue not empty after enqueueing)           │
                └────────────────────────────────────────────────────────────────────┤
                                                                                     │ "finish"
                                                          ReportNode ◄───────────────┘
@@ -26,14 +26,14 @@ InitNode ─► PickQueryNode ─► SearchNode ─► SummarizeNode ─► Revi
 | `SearchNode` | Brave Search API, top `searchTopK` results into `shared.current.results`. | default |
 | `SummarizeNode` | Build the prompt (parent query/summary, current query, results, explored queries). Call LLM for `{summary, recommendedQueries}`. Append a `Finding`. Set `pendingReview`. **Save state.** | default |
 | `ReviewQueriesNode` | Write `next-queries.txt`, prompt the user, wait for `done`, parse the file into `nextQueries`. | default |
-| `EnqueueNode` | For each next query: push to queue (with parent = the current query and summary) and add to the explored set. Clear `pendingReview`. **Save state.** | `continue` (next queries non-empty) / `finish` (empty list = user stops, or queue empty) |
+| `EnqueueNode` | For each next query: push to queue (with parent = the current query and summary) and add to the explored set. Clear `pendingReview`. **Save state.** | `continue` (queue non-empty after enqueueing) / `finish` (queue empty) |
 | `ReportNode` | Estimate the size of all summaries. If they fit the context budget, one LLM call writes the report body. Otherwise run the map-reduce step (see Report generation). Append the deterministic `## Sources` section, write `report.md`, mark state `done`. **Save state.** | end |
 
 Queue semantics: FIFO. Each queue item carries its own parent query and parent summary, so the prompt does not need a lookup. Initial queries have an empty parent.
 
 Duplicate rule: a query the user lists that is already explored is deliberate. It is enqueued and explored again. The explored set is a set, so adding it is a no-op, but the finding is stored again.
 
-"Queue is empty" is checked in `EnqueueNode` after enqueueing. Stopping requires an empty `nextQueries`. If the queue still has older items and the user returns an empty list, the user is stopping (step 5), so the flow goes to `finish`.
+The loop ends only when the queue is empty, checked in `EnqueueNode` after enqueueing. An empty `nextQueries` adds nothing but does not stop: queries still in the queue keep being explored. (Revised after the first manual run; the earlier rule "an empty list stops everything" was wrong.) There is no in-flow early stop in V1: to stop early the user interrupts with Ctrl-C, and `resume <slug>` continues later.
 
 ### Shared data structure (`src/struct/`)
 
@@ -60,7 +60,7 @@ Resume points:
 
 - `pendingReview` set, then crash during review: resume goes to `ReviewQueriesNode`. The Brave and LLM calls are not repeated.
 - Crash after dequeue but before summarize: the item was not yet persisted as removed, because `PickQueryNode` mutates memory only and state is saved at `SummarizeNode`/`EnqueueNode`. Resume re-picks it.
-- `status: "reporting"` (set by `EnqueueNode` when the user stops): resume goes straight to `ReportNode`, so a crash during the report step never resumes exploration.
+- `status: "reporting"` (set by `EnqueueNode` when the queue is empty and the loop ends): resume goes straight to `ReportNode`, so a crash during the report step never resumes exploration.
 - `status: "done"` and the report exists: resume prints the report path and exits (no restart of exploration). `status: "done"` but no report file: resume regenerates it.
 
 ### Prompt requirements (`SummarizeNode`)
@@ -99,7 +99,7 @@ Resume points:
 # - Explored query A
 #
 # Edit the list below. One query per line. Lines starting with '#' are ignored.
-# An empty list stops the research and generates the report.
+# An empty list adds no new queries; queued queries are still explored.
 Recommended Query 1
 Recommended Query 2
 ```
@@ -179,7 +179,7 @@ Conventions: files `camelCase.ts` (nodes and classes `PascalCase.ts`), classes `
 
 - Runner: `node:test` and `node:assert`, with tests compiled by tsc and run from `dist/`. Test files live beside the source as `*.test.ts`.
 - **Unit (required):** `struct/*` parse (valid, invalid, missing fields); review-file parsing (comments, blanks, empty); slug generation; word and token estimation; batching and the map-reduce loop (single call when it fits, batching when it does not, fail on no shrink, fail on oversized finding); Sources section rendering; prompt builders (first-query vs. with-parent variants, explored list included); LLM JSON response parsing; `EnqueueNode` (duplicates re-explored, `finish` on empty).
-- **Integration (required):** the whole flow with `fetch` replaced by a stub and the review step fed by a scripted reader. Cover a 2-iteration run to a report, stop on an empty list, resume from a `state.json` fixture with and without `pendingReview`, resume of a `done` research (prints path, makes no API calls), and a report run with a tiny `LLM_CONTEXT_TOKENS` that forces map-reduce.
+- **Integration (required):** the whole flow with `fetch` replaced by a stub and the review step fed by a scripted reader. Cover a 2-iteration run to a report, an empty list that keeps exploring queued queries, resume from a `state.json` fixture with and without `pendingReview`, resume of a `done` research (prints path, makes no API calls), and a report run with a tiny `LLM_CONTEXT_TOKENS` that forces map-reduce.
 - **Not tested automatically:** live Brave and LLM calls (manual smoke test with real keys).
 - No coverage threshold in V1. Every node's branch behavior and every `parse` must have at least one test.
 
@@ -196,7 +196,7 @@ Conventions: files `camelCase.ts` (nodes and classes `PascalCase.ts`), classes `
 3. After summarize, `state.json` contains `pendingReview`. After enqueue, the queue, explored set and findings are persisted and `pendingReview` is cleared.
 4. The review file lists recommended queries as plain lines and explored queries as `#` comments. Edits, deletions and comments are honored after `done`.
 5. A duplicate of an explored query that the user lists is explored again.
-6. An empty list ends the loop and a report is produced. An empty queue also ends it.
+6. An empty next-queries list adds nothing and exploration continues with the queries still in the queue. The loop ends, and a report is produced, only when the queue is empty.
 7. Killing the process at any point and running `resume <slug>` continues without repeating completed Brave/LLM calls, apart from the single in-flight step.
 8. `report.md` is a single Markdown file built from all findings, with a prompt limit of `maxFinalReportWords` on the body, followed by a code-generated `## Sources` section listing every finding's result URLs.
 8a. When the estimated tokens of the combined summaries exceed the input budget, the report is produced through map-reduce and every LLM call stays within the budget. Otherwise exactly one LLM call is made.
@@ -211,10 +211,11 @@ Conventions: files `camelCase.ts` (nodes and classes `PascalCase.ts`), classes `
 - Other search providers or non-OpenAI LLM APIs: one provider each for V1.
 - Auto-retry and backoff on API errors: V1 fails loudly and resume is the retry.
 - Hard enforcement of word limits (truncation or re-prompt): V1 prompt-only.
-- Depth limits and token budgeting: V1 relies on the user stopping.
+- Depth limits and token budgeting: V1 ends only when the queue is empty or the user interrupts with Ctrl-C.
 - Inline citations (`[n]` markers tied to claims): V1 has only a per-query Sources section at the end.
 - Accurate tokenization: V1 estimates from word count.
 - Persisting map-reduce partials for resume: V1 re-runs the report step.
+- In-flow early stop (e.g. typing `stop` at the review prompt to go straight to the report): Ctrl-C and resume cover it for now.
 - Opening `$EDITOR`: the user edits the file elsewhere.
 - `RESEARCH_DIR` or a configurable data root.
 
