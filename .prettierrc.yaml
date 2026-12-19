@@ -1,0 +1,32 @@
+# Maximum line length before Prettier wraps the code onto a new line
+printWidth: 80
+
+# Use Linux/macOS line endings (\n) instead of Windows (\r\n)
+endOfLine: "lf"
+
+# Number of spaces per indentation level
+tabWidth: 2
+
+# Indent lines with spaces instead of tabs
+useTabs: false
+
+# Print semicolons at the ends of statements
+semi: true
+
+# Use double quotes (") instead of single quotes (')
+singleQuote: false
+
+# If at least one property in an object requires quotes, quote all properties
+quoteProps: "consistent"
+
+# Print trailing commas wherever possible (including function parameters and calls)
+trailingComma: "all"
+
+# Do not print spaces between brackets in object literals (e.g., {foo: bar})
+bracketSpacing: false
+
+# Put the closing `>` of a multi-line HTML/JSX element on a new line instead of the end of the last line
+bracketSameLine: false
+
+# Always include parentheses around a sole arrow function parameter (e.g., (x) => x)
+arrowParens: "always"
