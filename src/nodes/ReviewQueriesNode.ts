@@ -1,0 +1,69 @@
+import {readFile} from "node:fs/promises";
+import {assert, attempt, Trace} from "unhappy";
+import {Node} from "../lib/pocketflow.js";
+import {
+  parseReviewFile,
+  renderReviewFile,
+  reviewMessage,
+  waitForDone,
+} from "../lib/review.js";
+import {
+  needAsk,
+  needBaseDir,
+  needExplored,
+  needSlug,
+  needState,
+} from "../lib/shared.js";
+import {reviewPath, writeFileAtomic} from "../lib/store.js";
+import type {AskFn, Shared} from "../struct/Shared.js";
+
+type Prep = {
+  file: string;
+  recommended: string[];
+  explored: string[];
+  ask: AskFn;
+};
+
+export class ReviewQueriesNode extends Node<Shared> {
+  async prep(shared: Shared): Promise<Prep> {
+    const fmsg = (...m: (string | Trace)[]) =>
+      `[ReviewQueriesNode.prep] ${m.join("; ")}`;
+    const state = needState(shared);
+    const recommended = state.pendingReview?.finding?.recommendedQueries;
+    assert(recommended !== undefined, fmsg("No pending review"));
+    return {
+      file: reviewPath(needBaseDir(shared), needSlug(state)),
+      recommended,
+      explored: [...needExplored(state)],
+      ask: needAsk(shared),
+    };
+  }
+
+  async exec(prep: Prep): Promise<string[]> {
+    const fmsg = (...m: (string | Trace)[]) =>
+      `[ReviewQueriesNode.exec] ${m.join("; ")}`;
+    const trc = Trace.new();
+    trc.push("file", prep.file);
+
+    const text = renderReviewFile(prep.recommended, prep.explored);
+    await attempt(fmsg("Write review file", trc), () =>
+      writeFileAtomic(prep.file, text),
+    );
+    await attempt(fmsg("Wait for user", trc), () =>
+      waitForDone(prep.ask, reviewMessage(prep.file, prep.recommended)),
+    );
+    const edited = await attempt(fmsg("Read review file", trc), () =>
+      readFile(prep.file, "utf8"),
+    );
+    return parseReviewFile(edited);
+  }
+
+  async post(
+    shared: Shared,
+    _prep: unknown,
+    nextQueries: string[],
+  ): Promise<undefined> {
+    shared.nextQueries = nextQueries;
+    return undefined;
+  }
+}

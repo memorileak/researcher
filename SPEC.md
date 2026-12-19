@@ -21,7 +21,7 @@ InitNode ─► PickQueryNode ─► SearchNode ─► SummarizeNode ─► Revi
 
 | Node | Job | Action out |
 |---|---|---|
-| `InitNode` | New research: build state from queries, explored set = initial queries, queue = initial queries. Resume: load and parse `state.json`. | `pick` (no pending review) / `review` (pending review exists) / `finish` (queue empty) |
+| `InitNode` | New research: build state from queries, explored set = initial queries, queue = initial queries. Resume: load and parse `state.json`. | `pick` (no pending review) / `review` (pending review exists) / `finish` (queue empty or status `reporting`) / `exit` (done and report exists; goes to a small `EndNode`) |
 | `PickQueryNode` | Dequeue the next `QueueItem` (FIFO) into `shared.current`. | default |
 | `SearchNode` | Brave Search API, top `searchTopK` results into `shared.current.results`. | default |
 | `SummarizeNode` | Build the prompt (parent query/summary, current query, results, explored queries). Call LLM for `{summary, recommendedQueries}`. Append a `Finding`. Set `pendingReview`. **Save state.** | default |
@@ -49,7 +49,7 @@ class ResearchState {                                         // serialized to s
   version: 1; slug: string; config: Config;
   queue: QueueItem[]; explored: string[];                     // explored kept as array in JSON, Set in memory
   findings: Finding[]; pendingReview: PendingReview | undefined;
-  status: "running" | "done";
+  status: "running" | "reporting" | "done";
 }
 class Shared        { state: ResearchState; env: Env; current: QueueItem | undefined; results: SearchResult[]; nextQueries: string[] }
 ```
@@ -60,6 +60,7 @@ Resume points:
 
 - `pendingReview` set, then crash during review: resume goes to `ReviewQueriesNode`. The Brave and LLM calls are not repeated.
 - Crash after dequeue but before summarize: the item was not yet persisted as removed, because `PickQueryNode` mutates memory only and state is saved at `SummarizeNode`/`EnqueueNode`. Resume re-picks it.
+- `status: "reporting"` (set by `EnqueueNode` when the user stops): resume goes straight to `ReportNode`, so a crash during the report step never resumes exploration.
 - `status: "done"` and the report exists: resume prints the report path and exits (no restart of exploration). `status: "done"` but no report file: resume regenerates it.
 
 ### Prompt requirements (`SummarizeNode`)

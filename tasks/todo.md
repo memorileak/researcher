@@ -93,44 +93,44 @@ Every task also meets: prettier-formatted, AGENTS.md style (unhappy, no `any`/`a
 
 ## Phase 4: Nodes
 
-- [ ] **T13: InitNode** (M)
+- [x] **T13: InitNode** (M)
   - Acceptance: new research builds state (queue = explored = initial queries, empty parents) and saves it; resume loads it; output action is `pick`/`review`/`finish` per state (`pendingReview` → `review`; queue empty or `done` → `finish`); a `done` state with an existing report prints its path and ends without API calls.
   - Verify: node tests with a temp dir for each action.
   - Files: `src/nodes/InitNode.ts` + test
   - Deps: T4, T5
 
-- [ ] **T14: PickQueryNode and SearchNode** (M)
+- [x] **T14: PickQueryNode and SearchNode** (M)
   - Acceptance: FIFO dequeue into `shared.current` (state is not saved here); Search calls Brave with `searchTopK` and stores results in `shared.results`.
   - Verify: node tests with a stub fetch; PocketFlow typing works without `as`.
   - Files: `src/nodes/{PickQueryNode,SearchNode}.ts` + tests
   - Deps: T6, T13
 
-- [ ] **T15: SummarizeNode** (M)
+- [x] **T15: SummarizeNode** (M)
   - Acceptance: builds the prompt (T8), calls the LLM, parses to `Finding`, appends it to `state.findings`, sets `pendingReview`, saves state. Malformed LLM output throws and leaves the previous state file valid.
   - Verify: node tests with a stub LLM: success, malformed output; the saved JSON contains `pendingReview`.
   - Files: `src/nodes/SummarizeNode.ts` + test
   - Deps: T7, T8, T14
 
-- [ ] **T16: ReviewQueriesNode** (M)
+- [x] **T16: ReviewQueriesNode** (M)
   - Acceptance: writes `next-queries.txt`, prints the message, waits for `done` via the injected reader, parses the file into `shared.nextQueries`; works for a resumed `pendingReview` (uses the stored finding).
   - Verify: node tests with a scripted reader that edits the file before answering.
   - Files: `src/nodes/ReviewQueriesNode.ts` + test
   - Deps: T9, T15
 
-- [ ] **T17: EnqueueNode** (S)
+- [x] **T17: EnqueueNode** (S)
   - Acceptance: appends queue items with the parent query and summary, adds to explored (a duplicate is enqueued again), clears `pendingReview`, saves; returns `continue` or `finish` (an empty list stops even when the queue is non-empty).
   - Verify: tests for duplicates, an empty list with a non-empty queue, and persisted state contents.
   - Files: `src/nodes/EnqueueNode.ts` + test
   - Deps: T16
 
-- [ ] **T18: ReportNode** (M)
+- [x] **T18: ReportNode** (M)
   - Acceptance: chooses the single call or map-reduce from the token estimate; appends Sources; writes `report.md`; sets `status: "done"` and saves; the prompt states `maxFinalReportWords`.
   - Verify: node tests with a stub LLM: fits (1 call), a tiny `LLM_CONTEXT_TOKENS` forces map-reduce; the report ends with Sources.
   - Files: `src/nodes/ReportNode.ts` + test
   - Deps: T11, T12, T17
 
 ### Checkpoint: Nodes
-- [ ] Every node has branch tests; build is clean; review with human.
+- [x] Every node has branch tests; build is clean; review with human.
 
 ## Phase 5: Flow, entry, end-to-end
 

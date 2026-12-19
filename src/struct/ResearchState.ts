@@ -5,7 +5,7 @@ import {Finding} from "./Finding.js";
 import {PendingReview} from "./PendingReview.js";
 import {QueueItem} from "./QueueItem.js";
 
-export type ResearchStatus = "running" | "done";
+export type ResearchStatus = "running" | "reporting" | "done";
 
 export class ResearchState {
   version: 1 | undefined;
@@ -56,7 +56,7 @@ export class ResearchState {
     assert(Array.isArray(queue), fmsg("Invalid queue", trc));
     assert(isStringArray(explored), fmsg("Invalid explored", trc));
     assert(Array.isArray(findings), fmsg("Invalid findings", trc));
-    assert(status === "running" || status === "done", fmsg("Invalid status"));
+    assert(isStatus(status), fmsg("Invalid status", trc));
 
     const o = ResearchState.new();
     o.version = 1;
@@ -107,4 +107,8 @@ function parsePending(
   return attemptSync(fmsg("Parse pendingReview", trc), () =>
     PendingReview.parse(raw),
   );
+}
+
+function isStatus(v: unknown): v is ResearchStatus {
+  return v === "running" || v === "reporting" || v === "done";
 }
