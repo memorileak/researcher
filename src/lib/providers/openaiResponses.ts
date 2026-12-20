@@ -3,12 +3,19 @@ import {postJson, validReq} from "./http.js";
 import type {Protocol} from "./types.js";
 
 export const openaiResponses: Protocol = async (req, fetchFn) => {
-  const fmsg = (...m: (string | Trace)[]) => `[openaiResponses] ${m.join("; ")}`;
+  const fmsg = (...m: (string | Trace)[]) =>
+    `[openaiResponses] ${m.join("; ")}`;
   const r = validReq(req, fmsg);
   const body: Record<string, unknown> = {model: r.model, input: r.messages};
-  if (r.maxOutputTokens !== undefined) body["max_output_tokens"] = r.maxOutputTokens;
+  if (r.maxOutputTokens !== undefined)
+    body["max_output_tokens"] = r.maxOutputTokens;
 
-  const reply = await postJson(`${r.baseUrl}/responses`, r.headers, body, fetchFn);
+  const reply = await postJson(
+    `${r.baseUrl}/responses`,
+    r.headers,
+    body,
+    fetchFn,
+  );
   return attempt(fmsg("Extract content"), async () => extractText(reply));
 };
 

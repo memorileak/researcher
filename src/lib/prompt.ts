@@ -135,8 +135,7 @@ function stripFence(text: string): string {
   return m?.[1] ?? text;
 }
 
-export const BACKGROUND_LABEL =
-  "Background (model knowledge, not sourced):";
+export const BACKGROUND_LABEL = "Background (model knowledge, not sourced):";
 
 export function findingToItem(finding: Finding): string {
   const head = `### ${finding.query}\n${finding.summary}`;

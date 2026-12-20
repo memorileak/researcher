@@ -6,7 +6,10 @@ import path from "node:path";
 import {fileURLToPath} from "node:url";
 import {assert, attempt, errstr, str, Trace, tryCatch} from "unhappy";
 
-const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const rootDir = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+);
 const distDir = path.join(rootDir, "dist");
 
 async function main() {

@@ -94,7 +94,10 @@ function parseProvider(raw: unknown): ProviderName {
 function parseStyle(raw: unknown, provider: ProviderName): ApiStyle {
   const preset = PRESETS[provider];
   if (raw === undefined || raw === "") return preset.defaultStyle;
-  assert(isApiStyle(raw), fmsg("Invalid LLM_API_STYLE; valid: chat, responses"));
+  assert(
+    isApiStyle(raw),
+    fmsg("Invalid LLM_API_STYLE; valid: chat, responses"),
+  );
   const supported: string[] = preset.styles;
   assert(
     supported.includes(raw),
@@ -116,8 +119,9 @@ function parseMaxOutput(raw: unknown): number | undefined {
 function parseExtraHeaders(raw: unknown): Record<string, string> {
   if (raw === undefined || raw === "") return {};
   assert(typeof raw === "string", fmsg("LLM_EXTRA_HEADERS must be a string"));
-  const parsed = attemptSync<unknown>(fmsg("LLM_EXTRA_HEADERS is not valid JSON"), () =>
-    JSON.parse(raw),
+  const parsed = attemptSync<unknown>(
+    fmsg("LLM_EXTRA_HEADERS is not valid JSON"),
+    () => JSON.parse(raw),
   );
   const trc = Trace.new();
   const rec = asRecord(parsed, fmsg, trc);

@@ -267,8 +267,21 @@ test("flow: a large set of summaries goes through map-reduce", async () => {
     });
     const ask = scriptedAsk(dir, "s", async () => {});
     // report budget = 2200 - 15 - 1000 = 1185 tokens; 6 summaries ~ 225 tokens each
-    const flags = ["--max-final-report-words", "10", "--max-summary-words", "100", "--max-context-tokens", "1024"];
-    await run(dir, ["new", "--query", "a", "--slug", "s", ...flags], stub, ask, 2200);
+    const flags = [
+      "--max-final-report-words",
+      "10",
+      "--max-summary-words",
+      "100",
+      "--max-context-tokens",
+      "1024",
+    ];
+    await run(
+      dir,
+      ["new", "--query", "a", "--slug", "s", ...flags],
+      stub,
+      ask,
+      2200,
+    );
     const maps = stub.llmPrompts.filter((p) => p.includes("condensing"));
     assert.ok(maps.length >= 2, `maps=${maps.length}`);
     assert.match(await readFile(reportPath(dir, "s"), "utf8"), /^FINAL/);
@@ -297,11 +310,20 @@ test("flow: a context too small for the report fails at startup", async () => {
 test("flow: snippets reach the prompt and persist in state.json", async () => {
   await withTmp(async (dir) => {
     const stub = stubFetch(llm);
-    await run(dir, ["new", "--query", "a", "--slug", "s"], stub, scriptedAsk(dir, "s", async () => {}));
-    const summarizePrompt = stub.llmPrompts.find((p) => p.includes("Current query: a"));
+    await run(
+      dir,
+      ["new", "--query", "a", "--slug", "s"],
+      stub,
+      scriptedAsk(dir, "s", async () => {}),
+    );
+    const summarizePrompt = stub.llmPrompts.find((p) =>
+      p.includes("Current query: a"),
+    );
     assert.match(summarizePrompt ?? "", /snippet for a/);
     const saved = await loadState(dir, "s");
-    assert.deepEqual(saved.findings?.[0]?.results?.[0]?.snippets, ["snippet for a"]);
+    assert.deepEqual(saved.findings?.[0]?.results?.[0]?.snippets, [
+      "snippet for a",
+    ]);
   });
 });
 
@@ -309,7 +331,22 @@ test("flow: a context too small for the search context fails at startup", async 
   await withTmp(async (dir) => {
     const stub = stubFetch(llm);
     await assert.rejects(
-      () => run(dir, ["new", "--query", "a", "--slug", "s", "--max-final-report-words", "10"], stub, async () => "done", 5000),
+      () =>
+        run(
+          dir,
+          [
+            "new",
+            "--query",
+            "a",
+            "--slug",
+            "s",
+            "--max-final-report-words",
+            "10",
+          ],
+          stub,
+          async () => "done",
+          5000,
+        ),
       /too small for the search context/,
     );
     assert.equal(stub.braveQueries.length, 0);
@@ -320,32 +357,57 @@ test("flow: a context too small for the search context fails at startup", async 
 function enrichedLlm(prompt: string): string {
   if (!prompt.includes("Current query:")) return "REPORT BODY";
   const q = /Current query: (.+)/.exec(prompt)?.[1] ?? "";
-  return summaryReply(`summary of ${q}`, q === "a" ? ["x"] : [], `knowledge about ${q}`);
+  return summaryReply(
+    `summary of ${q}`,
+    q === "a" ? ["x"] : [],
+    `knowledge about ${q}`,
+  );
 }
 
 test("flow: enrich on stores background, never passes it to children, labels it in the report prompt", async () => {
   await withTmp(async (dir) => {
     const stub = stubFetch(enrichedLlm);
-    await run(dir, ["new", "--query", "a", "--slug", "s"], stub, scriptedAsk(dir, "s", async () => {}));
-    const child = stub.llmPrompts.find((p) => p.includes("Current query: x")) ?? "";
+    await run(
+      dir,
+      ["new", "--query", "a", "--slug", "s"],
+      stub,
+      scriptedAsk(dir, "s", async () => {}),
+    );
+    const child =
+      stub.llmPrompts.find((p) => p.includes("Current query: x")) ?? "";
     assert.match(child, /summary of a/);
     assert.doesNotMatch(child, /knowledge about a/);
     const saved = await loadState(dir, "s");
     assert.equal(saved.findings?.[0]?.background, "knowledge about a");
-    const report = stub.llmPrompts.find((p) => p.includes("writing a research report")) ?? "";
-    assert.match(report, /Background \(model knowledge, not sourced\):\nknowledge about a/);
+    const report =
+      stub.llmPrompts.find((p) => p.includes("writing a research report")) ??
+      "";
+    assert.match(
+      report,
+      /Background \(model knowledge, not sourced\):\nknowledge about a/,
+    );
   });
 });
 
 test("flow: --no-enrich omits background everywhere and resume keeps the saved setting", async () => {
   await withTmp(async (dir) => {
     const stub = stubFetch(llm);
-    await run(dir, ["new", "--query", "a", "--slug", "s", "--no-enrich"], stub, scriptedAsk(dir, "s", async () => {}));
+    await run(
+      dir,
+      ["new", "--query", "a", "--slug", "s", "--no-enrich"],
+      stub,
+      scriptedAsk(dir, "s", async () => {}),
+    );
     assert.ok(stub.llmPrompts.every((p) => !p.includes("background")));
     const saved = await loadState(dir, "s");
     assert.equal(saved.config?.enrich, false);
     assert.equal(saved.findings?.[0]?.background, "");
-    const report = stub.llmPrompts.find((p) => p.includes("writing a research report")) ?? "";
-    assert.doesNotMatch(report, /Background \(model knowledge, not sourced\):\n/);
+    const report =
+      stub.llmPrompts.find((p) => p.includes("writing a research report")) ??
+      "";
+    assert.doesNotMatch(
+      report,
+      /Background \(model knowledge, not sourced\):\n/,
+    );
   });
 });

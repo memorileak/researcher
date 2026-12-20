@@ -33,7 +33,13 @@ export class Config {
     const rec = asRecord(raw, fmsg, trc);
 
     const o = Config.new();
-    o.searchTopK = positiveOrDefault(rec["searchTopK"], 10, "searchTopK", 1, 50);
+    o.searchTopK = positiveOrDefault(
+      rec["searchTopK"],
+      10,
+      "searchTopK",
+      1,
+      50,
+    );
     o.maxContextTokens = positiveOrDefault(
       rec["maxContextTokens"],
       16384,

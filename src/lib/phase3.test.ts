@@ -201,15 +201,31 @@ test("findingToItem renders query heading and summary", () => {
 
 test("findingToItem labels background only when present", () => {
   const f = Finding.parse({
-    query: "q", parentQuery: "", summary: "S", background: "B", results: [], recommendedQueries: [],
+    query: "q",
+    parentQuery: "",
+    summary: "S",
+    background: "B",
+    results: [],
+    recommendedQueries: [],
   });
-  assert.equal(findingToItem(f), "### q\nS\n\nBackground (model knowledge, not sourced):\nB");
+  assert.equal(
+    findingToItem(f),
+    "### q\nS\n\nBackground (model knowledge, not sourced):\nB",
+  );
   f.background = "";
   assert.equal(findingToItem(f), "### q\nS");
 });
 
 test("report prompts instruct labelled background passages", async () => {
-  const {chat, prompts} = fakeChat((p) => (p.includes("condensing") ? "short" : "FINAL"));
-  await reduceToReport({items: [words(10), words(10), words(10)], budget: 30, maxWords: 50, chat});
-  for (const p of prompts) assert.match(p, /Background \(model knowledge, not sourced\):/);
+  const {chat, prompts} = fakeChat((p) =>
+    p.includes("condensing") ? "short" : "FINAL",
+  );
+  await reduceToReport({
+    items: [words(10), words(10), words(10)],
+    budget: 30,
+    maxWords: 50,
+    chat,
+  });
+  for (const p of prompts)
+    assert.match(p, /Background \(model knowledge, not sourced\):/);
 });

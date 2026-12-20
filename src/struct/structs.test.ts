@@ -71,8 +71,14 @@ test("SearchResult.parse keeps snippets and rejects bad url or snippets", () => 
     () => SearchResult.parse({title: "t", url: "https://x"}),
     /Invalid snippets/,
   );
-  assert.throws(() => SearchResult.parse({title: "t", url: "", snippets: []}), /Invalid url/);
-  assert.throws(() => SearchResult.parse({url: "u", snippets: []}), /Invalid title/);
+  assert.throws(
+    () => SearchResult.parse({title: "t", url: "", snippets: []}),
+    /Invalid url/,
+  );
+  assert.throws(
+    () => SearchResult.parse({url: "u", snippets: []}),
+    /Invalid title/,
+  );
 });
 
 test("Finding.parse parses nested results and reports the index on error", () => {
@@ -102,6 +108,12 @@ test("Config.parse enforces searchTopK and maxContextTokens ranges", () => {
   assert.equal(Config.parse({searchTopK: 50}).searchTopK, 50);
   assert.throws(() => Config.parse({searchTopK: 51}), /searchTopK/);
   assert.throws(() => Config.parse({searchTopK: 0}), /searchTopK/);
-  assert.throws(() => Config.parse({maxContextTokens: 1023}), /maxContextTokens/);
-  assert.throws(() => Config.parse({maxContextTokens: 32769}), /maxContextTokens/);
+  assert.throws(
+    () => Config.parse({maxContextTokens: 1023}),
+    /maxContextTokens/,
+  );
+  assert.throws(
+    () => Config.parse({maxContextTokens: 32769}),
+    /maxContextTokens/,
+  );
 });

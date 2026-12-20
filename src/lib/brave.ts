@@ -23,12 +23,18 @@ export async function braveSearch(
   assert(env.braveApiKey !== undefined, fmsg("No Brave API key", trc));
   const apiKey = env.braveApiKey;
   assert(query.length <= MAX_QUERY_CHARS, fmsg("Query too long", trc));
-  assert(countWords(query) <= MAX_QUERY_WORDS, fmsg("Query has too many words", trc));
+  assert(
+    countWords(query) <= MAX_QUERY_WORDS,
+    fmsg("Query has too many words", trc),
+  );
 
   const url = new URL(BRAVE_URL);
   url.searchParams.set("q", query);
   url.searchParams.set("maximum_number_of_urls", String(limits.topK));
-  url.searchParams.set("maximum_number_of_tokens", String(limits.maxContextTokens));
+  url.searchParams.set(
+    "maximum_number_of_tokens",
+    String(limits.maxContextTokens),
+  );
 
   const body = await attempt<unknown>(fmsg("Request", trc), async () => {
     const res = await fetchFn(url, {
@@ -36,7 +42,10 @@ export async function braveSearch(
     });
     if (!res.ok) {
       const text = await res.text().catch(() => "");
-      assert(false, fmsg(`HTTP ${str(res.status)}`, text.slice(0, BODY_EXCERPT)));
+      assert(
+        false,
+        fmsg(`HTTP ${str(res.status)}`, text.slice(0, BODY_EXCERPT)),
+      );
     }
     return res.json();
   });
@@ -51,7 +60,8 @@ function parseResults(body: unknown): SearchResult[] {
     typeof grounding === "object" && grounding !== null,
     fmsg("No grounding"),
   );
-  const generic: unknown = "generic" in grounding ? grounding.generic : undefined;
+  const generic: unknown =
+    "generic" in grounding ? grounding.generic : undefined;
   assert(Array.isArray(generic), fmsg("grounding.generic not an array"));
   return generic.map((r: unknown) => SearchResult.parse(r));
 }

@@ -15,7 +15,11 @@ const msgs = [
   {role: "user" as const, content: "hi"},
 ];
 
-type Seen = {url: string; headers: Record<string, string>; body: Record<string, unknown>};
+type Seen = {
+  url: string;
+  headers: Record<string, string>;
+  body: Record<string, unknown>;
+};
 
 function stub(reply: unknown, status = 200) {
   const seen: Seen[] = [];
@@ -24,9 +28,15 @@ function stub(reply: unknown, status = 200) {
     seen.push({
       url: String(url),
       headers: Object.fromEntries(Object.entries(init?.headers ?? {})),
-      body: typeof body === "object" && body !== null ? Object.fromEntries(Object.entries(body)) : {},
+      body:
+        typeof body === "object" && body !== null
+          ? Object.fromEntries(Object.entries(body))
+          : {},
     });
-    return new Response(typeof reply === "string" ? reply : JSON.stringify(reply), {status});
+    return new Response(
+      typeof reply === "string" ? reply : JSON.stringify(reply),
+      {status},
+    );
   };
   return {seen, fetchFn};
 }
@@ -38,13 +48,39 @@ test("Env: defaults, invalid values", () => {
   assert.equal(e.llmProvider, "openai");
   assert.equal(e.llmApiStyle, "chat");
   assert.deepEqual(e.llmExtraHeaders, {});
-  assert.throws(() => Env.parse({...base, LLM_PROVIDER: "nope"}), /valid: openai, openrouter, anthropic, ghcp/);
-  assert.throws(() => Env.parse({...base, LLM_API_STYLE: "x"}), /LLM_API_STYLE/);
-  assert.throws(() => Env.parse({...base, LLM_PROVIDER: "anthropic", LLM_API_STYLE: "responses"}), /not supported/);
-  assert.throws(() => Env.parse({...base, LLM_MAX_OUTPUT_TOKENS: "0"}), /LLM_MAX_OUTPUT_TOKENS/);
-  assert.throws(() => Env.parse({...base, LLM_EXTRA_HEADERS: "{bad"}), /LLM_EXTRA_HEADERS/);
-  assert.throws(() => Env.parse({...base, LLM_EXTRA_HEADERS: "[1]"}), /Not an object/);
-  assert.throws(() => Env.parse({...base, LLM_EXTRA_HEADERS: '{"a":1}'}), /strings/);
+  assert.throws(
+    () => Env.parse({...base, LLM_PROVIDER: "nope"}),
+    /valid: openai, openrouter, anthropic, ghcp/,
+  );
+  assert.throws(
+    () => Env.parse({...base, LLM_API_STYLE: "x"}),
+    /LLM_API_STYLE/,
+  );
+  assert.throws(
+    () =>
+      Env.parse({
+        ...base,
+        LLM_PROVIDER: "anthropic",
+        LLM_API_STYLE: "responses",
+      }),
+    /not supported/,
+  );
+  assert.throws(
+    () => Env.parse({...base, LLM_MAX_OUTPUT_TOKENS: "0"}),
+    /LLM_MAX_OUTPUT_TOKENS/,
+  );
+  assert.throws(
+    () => Env.parse({...base, LLM_EXTRA_HEADERS: "{bad"}),
+    /LLM_EXTRA_HEADERS/,
+  );
+  assert.throws(
+    () => Env.parse({...base, LLM_EXTRA_HEADERS: "[1]"}),
+    /Not an object/,
+  );
+  assert.throws(
+    () => Env.parse({...base, LLM_EXTRA_HEADERS: '{"a":1}'}),
+    /strings/,
+  );
 });
 
 test("openrouter posts chat to its base url", async () => {
@@ -57,7 +93,10 @@ test("openrouter posts chat to its base url", async () => {
 
 test("extra headers override preset values case-insensitively and add new ones", async () => {
   const {seen, fetchFn} = stub(chatReply);
-  const env = Env.parse({...base, LLM_EXTRA_HEADERS: '{"authorization":"Bearer other","X-A":"1"}'});
+  const env = Env.parse({
+    ...base,
+    LLM_EXTRA_HEADERS: '{"authorization":"Bearer other","X-A":"1"}',
+  });
   await chat(env, msgs, fetchFn);
   assert.deepEqual(seen[0]?.headers, {
     "Content-Type": "application/json",
@@ -67,7 +106,13 @@ test("extra headers override preset values case-insensitively and add new ones",
 });
 
 test("anthropic: x-api-key, system split, max_tokens, text blocks", async () => {
-  const {seen, fetchFn} = stub({content: [{type: "text", text: "a"}, {type: "tool", x: 1}, {type: "text", text: "b"}]});
+  const {seen, fetchFn} = stub({
+    content: [
+      {type: "text", text: "a"},
+      {type: "tool", x: 1},
+      {type: "text", text: "b"},
+    ],
+  });
   const env = Env.parse({...base, LLM_PROVIDER: "anthropic"});
   assert.equal(await chat(env, msgs, fetchFn), "ab");
   const s = seen[0];
@@ -82,15 +127,28 @@ test("anthropic: x-api-key, system split, max_tokens, text blocks", async () => 
 
 test("anthropic honours LLM_MAX_OUTPUT_TOKENS", async () => {
   const {seen, fetchFn} = stub({content: [{type: "text", text: "a"}]});
-  const env = Env.parse({...base, LLM_PROVIDER: "anthropic", LLM_MAX_OUTPUT_TOKENS: "500"});
+  const env = Env.parse({
+    ...base,
+    LLM_PROVIDER: "anthropic",
+    LLM_MAX_OUTPUT_TOKENS: "500",
+  });
   await chat(env, msgs, fetchFn);
   assert.equal(seen[0]?.body["max_tokens"], 500);
 });
 
 test("ghcp: four Copilot headers plus bearer; responses style posts /responses", async () => {
-  const reply = {output: [{type: "reasoning"}, {type: "message", content: [{type: "output_text", text: "hello"}]}]};
+  const reply = {
+    output: [
+      {type: "reasoning"},
+      {type: "message", content: [{type: "output_text", text: "hello"}]},
+    ],
+  };
   const {seen, fetchFn} = stub(reply);
-  const env = Env.parse({...base, LLM_PROVIDER: "ghcp", LLM_API_STYLE: "responses"});
+  const env = Env.parse({
+    ...base,
+    LLM_PROVIDER: "ghcp",
+    LLM_API_STYLE: "responses",
+  });
   assert.equal(await chat(env, msgs, fetchFn), "hello");
   const s = seen[0];
   assert.equal(s?.url, "https://api.githubcopilot.com/responses");
@@ -114,7 +172,10 @@ test("failures include status and body, never header values", async () => {
     const env = Env.parse({...base, LLM_PROVIDER: provider});
     await assert.rejects(
       () => chat(env, msgs, fetchFn),
-      (e: Error) => /HTTP 500/.test(e.message) && /boom/.test(e.message) && !/sekret/.test(e.message),
+      (e: Error) =>
+        /HTTP 500/.test(e.message) &&
+        /boom/.test(e.message) &&
+        !/sekret/.test(e.message),
     );
   }
 });
@@ -127,7 +188,11 @@ test("empty replies are errors", async () => {
   ];
   for (const [provider, style, reply, re] of cases) {
     const {fetchFn} = stub(reply);
-    const env = Env.parse({...base, LLM_PROVIDER: provider, LLM_API_STYLE: style});
+    const env = Env.parse({
+      ...base,
+      LLM_PROVIDER: provider,
+      LLM_API_STYLE: style,
+    });
     await assert.rejects(() => chat(env, msgs, fetchFn), re);
   }
 });

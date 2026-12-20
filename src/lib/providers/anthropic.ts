@@ -19,7 +19,12 @@ export const anthropic: Protocol = async (req, fetchFn) => {
   };
   if (system !== "") body["system"] = system;
 
-  const reply = await postJson(`${r.baseUrl}/messages`, r.headers, body, fetchFn);
+  const reply = await postJson(
+    `${r.baseUrl}/messages`,
+    r.headers,
+    body,
+    fetchFn,
+  );
   return attempt(fmsg("Extract content"), async () => extractText(reply));
 };
 

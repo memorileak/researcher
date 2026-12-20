@@ -148,8 +148,7 @@ test("braveSearch fails on HTTP errors and malformed bodies, without the key", a
     () => braveSearch(env, "q", limits, noGrounding),
     /Parse response/,
   );
-  const badItem: typeof fetch = async () =>
-    json({grounding: {generic: [{}]}});
+  const badItem: typeof fetch = async () => json({grounding: {generic: [{}]}});
   await assert.rejects(
     () => braveSearch(env, "q", limits, badItem),
     /Parse response/,
@@ -232,7 +231,11 @@ test("buildSummaryPrompt: includes the parent query and summary", () => {
 test("parseSummaryResponse handles plain and fenced JSON", () => {
   const body =
     '{"summary":" S ","background":" B ","recommendedQueries":[" a ","","b"]}';
-  const expected = {summary: "S", background: "B", recommendedQueries: ["a", "b"]};
+  const expected = {
+    summary: "S",
+    background: "B",
+    recommendedQueries: ["a", "b"],
+  };
   assert.deepEqual(parseSummaryResponse(body, true), expected);
   assert.deepEqual(
     parseSummaryResponse("```json\n" + body + "\n```", true),
@@ -311,19 +314,35 @@ test("waitForDone loops until done, case-insensitive and trimmed", async () => {
 
 test("buildSummaryPrompt: background instructions follow config.enrich", () => {
   const input = {item: item("", ""), results, explored: []};
-  const on = buildSummaryPrompt({...input, config: Config.parse({maxBackgroundWords: 80})});
+  const on = buildSummaryPrompt({
+    ...input,
+    config: Config.parse({maxBackgroundWords: 80}),
+  });
   assert.match(on, /"background": string/);
   assert.match(on, /background must be at most 80 words/);
-  const off = buildSummaryPrompt({...input, config: Config.parse({enrich: false})});
+  const off = buildSummaryPrompt({
+    ...input,
+    config: Config.parse({enrich: false}),
+  });
   assert.doesNotMatch(off, /background/i);
 });
 
 test("Command: --enrich and --no-enrich become an enrich override", () => {
   const base = ["new", "--query", "a"];
-  assert.deepEqual(Command.parse([...base, "--no-enrich"]).overrides, {enrich: false});
-  assert.deepEqual(Command.parse([...base, "--enrich"]).overrides, {enrich: true});
-  assert.deepEqual(Command.parse([...base, "--max-background-words", "50"]).overrides, {maxBackgroundWords: 50});
-  assert.throws(() => Command.parse([...base, "--enrich", "--no-enrich"]), /conflict/);
+  assert.deepEqual(Command.parse([...base, "--no-enrich"]).overrides, {
+    enrich: false,
+  });
+  assert.deepEqual(Command.parse([...base, "--enrich"]).overrides, {
+    enrich: true,
+  });
+  assert.deepEqual(
+    Command.parse([...base, "--max-background-words", "50"]).overrides,
+    {maxBackgroundWords: 50},
+  );
+  assert.throws(
+    () => Command.parse([...base, "--enrich", "--no-enrich"]),
+    /conflict/,
+  );
   assert.equal(Config.parse({}).enrich, true);
   assert.throws(() => Config.parse({enrich: "no"}), /enrich/);
 });

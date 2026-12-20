@@ -8,7 +8,12 @@ export const openaiChat: Protocol = async (req, fetchFn) => {
   const body: Record<string, unknown> = {model: r.model, messages: r.messages};
   if (r.maxOutputTokens !== undefined) body["max_tokens"] = r.maxOutputTokens;
 
-  const reply = await postJson(`${r.baseUrl}/chat/completions`, r.headers, body, fetchFn);
+  const reply = await postJson(
+    `${r.baseUrl}/chat/completions`,
+    r.headers,
+    body,
+    fetchFn,
+  );
   return attempt(fmsg("Extract content"), async () => extractContent(reply));
 };
 
@@ -23,7 +28,10 @@ function extractContent(body: unknown): string {
   const first: unknown = choices[0];
   assert(typeof first === "object" && first !== null, fmsg("Bad choice", trc));
   const message: unknown = "message" in first ? first.message : undefined;
-  assert(typeof message === "object" && message !== null, fmsg("No message", trc));
+  assert(
+    typeof message === "object" && message !== null,
+    fmsg("No message", trc),
+  );
   const content: unknown = "content" in message ? message.content : undefined;
   assert(
     typeof content === "string" && content.trim() !== "",

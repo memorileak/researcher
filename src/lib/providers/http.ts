@@ -12,7 +12,10 @@ export type ValidReq = {
   maxOutputTokens: number | undefined;
 };
 
-export function validReq(req: ChatRequest, fmsg: (...m: string[]) => string): ValidReq {
+export function validReq(
+  req: ChatRequest,
+  fmsg: (...m: string[]) => string,
+): ValidReq {
   const {messages, model, baseUrl, headers, maxOutputTokens} = req;
   assert(messages !== undefined, fmsg("No messages"));
   assert(model !== undefined, fmsg("No model"));
@@ -38,7 +41,10 @@ export async function postJson(
     });
     if (!res.ok) {
       const text = await res.text().catch(() => "");
-      assert(false, fmsg(`HTTP ${str(res.status)}`, text.slice(0, BODY_EXCERPT)));
+      assert(
+        false,
+        fmsg(`HTTP ${str(res.status)}`, text.slice(0, BODY_EXCERPT)),
+      );
     }
     return res.json();
   });
