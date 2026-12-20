@@ -13,7 +13,7 @@ A CLI AI agent that researches a list of topics by BFS traversal of queries, wit
 ```
 InitNode ─► PickQueryNode ─► SearchNode ─► SummarizeNode ─► ReviewQueriesNode ─► EnqueueNode
                ▲                                                                    │
-               │              "continue" (queue not empty after enqueueing)           │
+               │              "continue" (queue not empty after enqueueing)         │
                └────────────────────────────────────────────────────────────────────┤
                                                                                     │ "finish"
                                                          ReportNode ◄───────────────┘
@@ -138,7 +138,7 @@ Params:  --search-top-k 20 --max-summary-words 700 --max-recommended-queries 5 -
 ```
 src/index.ts          → CLI entry: parse args/env, build Shared, run the flow, top-level catch (errmsg)
 src/flow/             → researchFlow.ts: wires the nodes
-src/node/            → one file per node (InitNode, PickQueryNode, SearchNode, SummarizeNode,
+src/node/             → one file per node (InitNode, PickQueryNode, SearchNode, SummarizeNode,
                         ReviewQueriesNode, EnqueueNode, ReportNode) + *.test.ts
 src/lib/              → pocketflow.ts (vendored, do not edit), brave.ts, llm.ts, tokens.ts, mapReduce.ts, store.ts
                         (state/review/report file I/O), prompt.ts (prompt builders), cli.ts (arg parsing, readline)

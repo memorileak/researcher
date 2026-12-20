@@ -32,7 +32,7 @@ Copilot headers (from the user's working OpenCode config), kept in one constant 
 ```
 User-Agent: GithubCopilot/1.388.0
 Editor-Plugin-Version: copilot/1.388.0
-Editor-Version: vscode/1.143.1
+Editor-Version: vscode/1.151.1
 Copilot-Integration-Id: vscode-chat
 ```
 
