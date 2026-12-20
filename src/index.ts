@@ -1,3 +1,5 @@
+#!/usr/bin/env node
+
 import {errmsg, attempt, attemptSync, Trace, tryCatch} from "unhappy";
 import {buildResearchFlow} from "./flow/researchFlow.js";
 import {createAsk} from "./lib/cli.js";
