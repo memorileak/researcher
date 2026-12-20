@@ -23,8 +23,8 @@
   - Files: `src/flow/researchFlow.test.ts`
 
 ### Checkpoint R
-- [ ] `pnpm test` and `pnpm build` clean
-- [ ] Human tries `stop` and `end` on a real run
+- [x] `pnpm test` and `pnpm build` clean
+- [x] Human tries `stop` and `end` on a real run
 
 ## Phase D: Defaults (SPEC-tuned-defaults.md)
 
@@ -39,5 +39,5 @@
   - Files: `src/struct/Command.ts`, `README.md`, `SPEC.md`, `SPEC-*.md`
 
 ### Checkpoint D (final)
-- [ ] `pnpm test` and `pnpm build` clean
-- [ ] Human does a real run with defaults
+- [x] `pnpm test` and `pnpm build` clean
+- [x] Human does a real run with defaults

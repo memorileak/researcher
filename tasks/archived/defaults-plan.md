@@ -1,5 +1,7 @@
 # Implementation Plan: Tuned defaults and review commands
 
+Status: complete. Both phases implemented and verified on real runs (119 tests passing, build clean).
+
 Sources: `SPEC-tuned-defaults.md`, `SPEC-review-commands.md` (both approved). Tasks are tracked in `tasks/todo.md`. Earlier plans are archived as `tasks/v1-*`, `tasks/providers-*`.
 
 ## Overview

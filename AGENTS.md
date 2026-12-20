@@ -1,3 +1,44 @@
+<!-- PROJECT_START -->
+
+# Project: Researcher
+
+A TypeScript CLI agent that does iterative web research with a human in the loop. Given a query, it searches Brave, has an LLM summarize the results and recommend follow-up queries, lets the user edit those queries, and repeats until the queue is empty. It then writes a final report with a code-built Sources section.
+
+## How it works
+
+1. `new --query "..." [--slug s]` starts a run. `resume <slug>` continues one.
+2. Per query: Brave LLM Context search (`/res/v1/llm/context`), then an LLM summary, optional model-knowledge background (kept separate and labelled "not sourced"), and recommended sub-queries.
+3. Review step: the user edits `data/<slug>/next-queries.txt` (`#` lines are comments), then answers `done` (use the file), `stop` (add no queries from this one; the queue is still explored) or `end` (drop the queue and write the report now). Input is case-insensitive.
+4. State is saved to `data/<slug>/state.json` after each step, so any run can resume after a crash. State version is 3; older files are rejected, not migrated.
+5. The report uses map-reduce when findings exceed the context budget.
+
+## Layout
+
+- `src/index.ts`: entry point. `src/flow/researchFlow.ts`: PocketFlow graph.
+- `src/node/`: flow nodes (Init, Search, Summarize, ReviewQueries, Enqueue, Report). `src/node/testUtil.ts`: shared test stubs.
+- `src/struct/`: data classes (`Config`, `Env`, `Command`, `ResearchState`, `Shared`, ...). Defaults and ranges live in `Config.ts`; `USAGE` lives in `Command.ts`.
+- `src/lib/`: `llm.ts`, `brave.ts`, `prompt.ts`, `review.ts`, `store.ts`, `providers/` (protocols `openaiChat`, `openaiResponses`, `anthropic`; presets in `registry.ts`).
+- `src/lib/pocketflow.ts`: vendored. **Do not edit.**
+- Docs: `README.md` (usage), `SPEC.md` (main spec) plus `SPEC-*.md` deltas, `tasks/` (plans and todo).
+
+## Configuration
+
+- Provider settings come from env only and are never stored in state: required `BRAVE_API_KEY`, `LLM_API_KEY`, `LLM_MODEL`, `LLM_CONTEXT_TOKENS`; optional `LLM_PROVIDER` (`openai` default, `openrouter`, `anthropic`, `ghcp`), `LLM_API_STYLE`, `LLM_BASE_URL`, `LLM_MAX_OUTPUT_TOKENS`, `LLM_EXTRA_HEADERS`.
+- Defaults are tuned for a 1M-context model: `searchTopK` 20, `maxContextTokens` 32768, `maxSummaryWords` 700, `maxRecommendedQueries` 5, `maxFinalReportWords` 4500, `maxBackgroundWords` 200, `enrich` on. Startup fails if the model context is too small (34,818 tokens needed with defaults). When changing a default, update `Config.ts`, `USAGE`, `README.md`, `SPEC.md` and tests together.
+
+## Commands
+
+- `pnpm build`, `pnpm test` (builds, then `node --test dist/**/*.test.js`).
+- `pnpm install` needs `--store-dir /home/tung/.local/share/pnpm/store --config.package-import-method=copy`.
+- Run: `node dist/index.js new --query "..."` or `node dist/index.js resume <slug>`.
+
+## Workflow
+
+- Follow the gated spec-driven flow: spec, then plan and tasks (`tasks/plan.md`, `tasks/todo.md`), then implementation, with a human checkpoint after each phase. Keep `pnpm test` green at each step.
+- Known limits: Brave 429s are not retried; there is no search fallback.
+
+<!-- PROJECT_END -->
+
 <!-- DEFENSIVE_PROGRAMMING_START -->
 
 # Defensive programming with unhappy
