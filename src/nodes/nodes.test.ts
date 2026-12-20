@@ -34,6 +34,7 @@ function pending(query: string, summary: string, recommended: string[]) {
     query,
     parentQuery: "",
     summary,
+    background: "",
     results: [{title: "T", url: "https://u", snippets: []}],
     recommendedQueries: recommended,
   });
@@ -343,6 +344,7 @@ function reportState(slug: string, n: number) {
       query: `q${i}`,
       parentQuery: "",
       summary: `summary ${i} ${"word ".repeat(40)}`,
+      background: "",
       results: [{title: `T${i}`, url: `https://u/${i}`, snippets: []}],
       recommendedQueries: [],
     }),

@@ -74,8 +74,12 @@ function json(body: unknown): Response {
   return new Response(JSON.stringify(body), {status: 200});
 }
 
-export function summaryReply(summary: string, recommended: string[]): string {
-  return JSON.stringify({summary, recommendedQueries: recommended});
+export function summaryReply(
+  summary: string,
+  recommended: string[],
+  background = "",
+): string {
+  return JSON.stringify({summary, background, recommendedQueries: recommended});
 }
 
 export function makeShared(

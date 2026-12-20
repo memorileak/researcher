@@ -6,6 +6,7 @@ export class Finding {
   query: string | undefined;
   parentQuery: string | undefined;
   summary: string | undefined;
+  background: string | undefined;
   results: SearchResult[] | undefined;
   recommendedQueries: string[] | undefined;
 
@@ -14,6 +15,7 @@ export class Finding {
     o.query = undefined;
     o.parentQuery = undefined;
     o.summary = undefined;
+    o.background = undefined;
     o.results = undefined;
     o.recommendedQueries = undefined;
     return o;
@@ -26,10 +28,12 @@ export class Finding {
     trc.push("raw", raw);
     const rec = asRecord(raw, fmsg, trc);
 
-    const {query, parentQuery, summary, results, recommendedQueries} = rec;
+    const {query, parentQuery, summary, background} = rec;
+    const {results, recommendedQueries} = rec;
     assert(isNonEmptyString(query), fmsg("Invalid query", trc));
     assert(typeof parentQuery === "string", fmsg("Invalid parentQuery", trc));
     assert(typeof summary === "string", fmsg("Invalid summary", trc));
+    assert(typeof background === "string", fmsg("Invalid background", trc));
     assert(Array.isArray(results), fmsg("Invalid results", trc));
     assert(
       isStringArray(recommendedQueries),
@@ -40,6 +44,7 @@ export class Finding {
     o.query = query;
     o.parentQuery = parentQuery;
     o.summary = summary;
+    o.background = background;
     o.results = results.map((r: unknown, i: number) =>
       attemptSync(fmsg(`Parse results[${i}]`, trc), () =>
         SearchResult.parse(r),

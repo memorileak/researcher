@@ -24,7 +24,7 @@ InitNode ─► PickQueryNode ─► SearchNode ─► SummarizeNode ─► Revi
 | `InitNode` | New research: build state from queries, explored set = initial queries, queue = initial queries. Resume: load and parse `state.json`. | `pick` (no pending review) / `review` (pending review exists) / `finish` (queue empty or status `reporting`) / `exit` (done and report exists; goes to a small `EndNode`) |
 | `PickQueryNode` | Dequeue the next `QueueItem` (FIFO) into `shared.current`. | default |
 | `SearchNode` | Brave Search API, top `searchTopK` results into `shared.current.results`. | default |
-| `SummarizeNode` | Build the prompt (parent query/summary, current query, results, explored queries). Call LLM for `{summary, recommendedQueries}`. Append a `Finding`. Set `pendingReview`. **Save state.** | default |
+| `SummarizeNode` | Build the prompt (parent query/summary, current query, results, explored queries). Call LLM for `{summary, background, recommendedQueries}` (`background` only when `enrich` is on). Append a `Finding`. Set `pendingReview`. **Save state.** | default |
 | `ReviewQueriesNode` | Write `next-queries.txt`, prompt the user, wait for `done`, parse the file into `nextQueries`. | default |
 | `EnqueueNode` | For each next query: push to queue (with parent = the current query and summary) and add to the explored set. Clear `pendingReview`. **Save state.** | `continue` (queue non-empty after enqueueing) / `finish` (queue empty) |
 | `ReportNode` | Estimate the size of all summaries. If they fit the context budget, one LLM call writes the report body. Otherwise run the map-reduce step (see Report generation). Append the deterministic `## Sources` section, write `report.md`, mark state `done`. **Save state.** | end |
@@ -40,13 +40,13 @@ The loop ends only when the queue is empty, checked in `EnqueueNode` after enque
 Every structure is a class with public fields, `static new()` (all fields explicitly `undefined`) and `static parse(raw: unknown)`, per AGENTS.md.
 
 ```ts
-class Config        { searchTopK; maxSummaryWords; maxRecommendedQueries; maxFinalReportWords }
+class Config        { searchTopK; maxSummaryWords; maxRecommendedQueries; maxFinalReportWords; maxBackgroundWords; enrich }
 class QueueItem     { query: string; parentQuery: string; parentSummary: string }
 class SearchResult  { title: string; url: string; snippets: string[] }
-class Finding       { query; parentQuery; summary; results: SearchResult[]; recommendedQueries: string[] }
+class Finding       { query; parentQuery; summary; background; results: SearchResult[]; recommendedQueries: string[] }
 class PendingReview { item: QueueItem; finding: Finding }   // set after summarize, cleared after enqueue
-class ResearchState {                                         // serialized to state.json (version: 2)
-  version: 2; slug: string; config: Config;
+class ResearchState {                                         // serialized to state.json (version: 3)
+  version: 3; slug: string; config: Config;
   queue: QueueItem[]; explored: string[];                     // explored kept as array in JSON, Set in memory
   findings: Finding[]; pendingReview: PendingReview | undefined;
   status: "running" | "reporting" | "done";
@@ -65,7 +65,7 @@ Resume points:
 
 ### Prompt requirements (`SummarizeNode`)
 
-- Ask for JSON output only: `{"summary": string, "recommendedQueries": string[]}`. It is parsed into `Finding` fields. A parse failure throws with trace context. No silent fallback.
+- Ask for JSON output only: `{"summary": string, "background": string, "recommendedQueries": string[]}` (`background` omitted with `--no-enrich`). Only `summary` is passed to child queries; `background` is model knowledge, labelled "Background (model knowledge, not sourced):" in the report. It is parsed into `Finding` fields. A parse failure throws with trace context. No silent fallback.
 - Summary is at most `maxSummaryWords` words. At most `maxRecommendedQueries` recommended queries.
 - First query (empty parent): omit the parent section instead of printing empty placeholders.
 - Otherwise include the parent query and parent summary.

@@ -7,6 +7,8 @@ export class Config {
   maxSummaryWords: number | undefined;
   maxRecommendedQueries: number | undefined;
   maxFinalReportWords: number | undefined;
+  maxBackgroundWords: number | undefined;
+  enrich: boolean | undefined;
 
   static new(): Config {
     const o = new Config();
@@ -15,6 +17,8 @@ export class Config {
     o.maxSummaryWords = undefined;
     o.maxRecommendedQueries = undefined;
     o.maxFinalReportWords = undefined;
+    o.maxBackgroundWords = undefined;
+    o.enrich = undefined;
     return o;
   }
 
@@ -52,6 +56,17 @@ export class Config {
       5000,
       "maxFinalReportWords",
     );
+    o.maxBackgroundWords = positiveOrDefault(
+      rec["maxBackgroundWords"],
+      200,
+      "maxBackgroundWords",
+    );
+    const enrich = rec["enrich"];
+    assert(
+      enrich === undefined || typeof enrich === "boolean",
+      fmsg("enrich must be a boolean", trc),
+    );
+    o.enrich = enrich ?? true;
     return o;
   }
 }

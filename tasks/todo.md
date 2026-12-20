@@ -52,19 +52,19 @@ Verify command for every task unless stated: `pnpm test` (builds, then runs all 
 
 ## Phase C: Enrichment
 
-- [ ] **C1: Config.** Add `enrich` (default true; `--enrich`/`--no-enrich`) and `maxBackgroundWords` (default 200; `--max-background-words`). `Command` overrides must allow booleans.
+- [x] **C1: Config.** Add `enrich` (default true; `--enrich`/`--no-enrich`) and `maxBackgroundWords` (default 200; `--max-background-words`). `Command` overrides must allow booleans.
   - Acceptance: E criterion 6; resume override works.
   - Files: `Config.ts`, `Command.ts`, tests
-- [ ] **C2: Finding + state v3.** `Finding.background: string`; state version 3 rejects older files.
+- [x] **C2: Finding + state v3.** `Finding.background: string`; state version 3 rejects older files.
   - Acceptance: E criterion 7 (struct part); old files rejected.
   - Files: `Finding.ts`, `ResearchState.ts`, `testUtil.ts`, tests
-- [ ] **C3: Summarize prompt and parse.** With `enrich` the prompt adds the background rules and the reply requires `background`; without it, the V1 shape and `background: ""`. `parentSummary` stays the summary only.
+- [x] **C3: Summarize prompt and parse.** With `enrich` the prompt adds the background rules and the reply requires `background`; without it, the V1 shape and `background: ""`. `parentSummary` stays the summary only.
   - Acceptance: E criteria 1, 2, 3, 7.
   - Files: `prompt.ts`, `SummarizeNode.ts`, `EnqueueNode.ts` (check only), tests
-- [ ] **C4: Report notes.** `findingToItem` emits labelled summary and background blocks; final and partial prompts require labelled background passages ("Background (model knowledge, not sourced):") inside relevant sections; map-reduce keeps the separation.
+- [x] **C4: Report notes.** `findingToItem` emits labelled summary and background blocks; final and partial prompts require labelled background passages ("Background (model knowledge, not sourced):") inside relevant sections; map-reduce keeps the separation.
   - Acceptance: E criteria 4, 5.
   - Files: `prompt.ts`, `mapReduce.ts`, `ReportNode.ts`, tests
-- [ ] **C5: Integration.** Flow tests with enrich on and off; docs; fold E into `SPEC.md` and mark all three deltas `Status: implemented`.
+- [x] **C5: Integration.** Flow tests with enrich on and off; docs; fold E into `SPEC.md` and mark all three deltas `Status: implemented`.
   - Acceptance: E criterion 8; whole suite passes.
   - Files: `researchFlow.test.ts`, `SPEC.md`, `SPEC-*.md`
 

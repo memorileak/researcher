@@ -61,7 +61,7 @@ export class SummarizeNode extends Node<Shared> {
       chat([{role: "user", content: buildSummaryPrompt(prep)}]),
     );
     const parsed = await attempt(fmsg("Parse LLM reply", trc), async () =>
-      parseSummaryResponse(reply),
+      parseSummaryResponse(reply, prep.config.enrich === true),
     );
     return toFinding(prep.item, prep.results, parsed);
   }

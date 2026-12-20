@@ -8,6 +8,8 @@ import {SearchResult} from "./SearchResult.js";
 test("Config.new has every field present and undefined", () => {
   const c = Config.new();
   assert.deepEqual(Object.keys(c).sort(), [
+    "enrich",
+    "maxBackgroundWords",
     "maxContextTokens",
     "maxFinalReportWords",
     "maxRecommendedQueries",
@@ -78,6 +80,7 @@ test("Finding.parse parses nested results and reports the index on error", () =>
     query: "q",
     parentQuery: "",
     summary: "s",
+    background: "b",
     results: [{title: "t", url: "https://x", snippets: ["d"]}],
     recommendedQueries: ["a", "b"],
   };

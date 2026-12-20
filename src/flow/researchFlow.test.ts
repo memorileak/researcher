@@ -199,6 +199,7 @@ test("flow: resume from a saved pendingReview skips search and LLM summary", asy
       query: "a",
       parentQuery: "",
       summary: "saved summary",
+      background: "",
       results: [{title: "T", url: "https://u", snippets: []}],
       recommendedQueries: ["x"],
     });
@@ -242,6 +243,7 @@ test("flow: a done research without a report regenerates it", async () => {
         query: "a",
         parentQuery: "",
         summary: "s",
+        background: "",
         results: [],
         recommendedQueries: [],
       }),
@@ -312,5 +314,38 @@ test("flow: a context too small for the search context fails at startup", async 
     );
     assert.equal(stub.braveQueries.length, 0);
     await assert.rejects(() => loadState(dir, "s"), /Read state file/);
+  });
+});
+
+function enrichedLlm(prompt: string): string {
+  if (!prompt.includes("Current query:")) return "REPORT BODY";
+  const q = /Current query: (.+)/.exec(prompt)?.[1] ?? "";
+  return summaryReply(`summary of ${q}`, q === "a" ? ["x"] : [], `knowledge about ${q}`);
+}
+
+test("flow: enrich on stores background, never passes it to children, labels it in the report prompt", async () => {
+  await withTmp(async (dir) => {
+    const stub = stubFetch(enrichedLlm);
+    await run(dir, ["new", "--query", "a", "--slug", "s"], stub, scriptedAsk(dir, "s", async () => {}));
+    const child = stub.llmPrompts.find((p) => p.includes("Current query: x")) ?? "";
+    assert.match(child, /summary of a/);
+    assert.doesNotMatch(child, /knowledge about a/);
+    const saved = await loadState(dir, "s");
+    assert.equal(saved.findings?.[0]?.background, "knowledge about a");
+    const report = stub.llmPrompts.find((p) => p.includes("writing a research report")) ?? "";
+    assert.match(report, /Background \(model knowledge, not sourced\):\nknowledge about a/);
+  });
+});
+
+test("flow: --no-enrich omits background everywhere and resume keeps the saved setting", async () => {
+  await withTmp(async (dir) => {
+    const stub = stubFetch(llm);
+    await run(dir, ["new", "--query", "a", "--slug", "s", "--no-enrich"], stub, scriptedAsk(dir, "s", async () => {}));
+    assert.ok(stub.llmPrompts.every((p) => !p.includes("background")));
+    const saved = await loadState(dir, "s");
+    assert.equal(saved.config?.enrich, false);
+    assert.equal(saved.findings?.[0]?.background, "");
+    const report = stub.llmPrompts.find((p) => p.includes("writing a research report")) ?? "";
+    assert.doesNotMatch(report, /Background \(model knowledge, not sourced\):\n/);
   });
 });

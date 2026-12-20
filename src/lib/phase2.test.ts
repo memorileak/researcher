@@ -230,23 +230,31 @@ test("buildSummaryPrompt: includes the parent query and summary", () => {
 });
 
 test("parseSummaryResponse handles plain and fenced JSON", () => {
-  const body = '{"summary":" S ","recommendedQueries":[" a ","","b"]}';
-  const expected = {summary: "S", recommendedQueries: ["a", "b"]};
-  assert.deepEqual(parseSummaryResponse(body), expected);
+  const body =
+    '{"summary":" S ","background":" B ","recommendedQueries":[" a ","","b"]}';
+  const expected = {summary: "S", background: "B", recommendedQueries: ["a", "b"]};
+  assert.deepEqual(parseSummaryResponse(body, true), expected);
   assert.deepEqual(
-    parseSummaryResponse("```json\n" + body + "\n```"),
+    parseSummaryResponse("```json\n" + body + "\n```", true),
     expected,
   );
 });
 
+test("parseSummaryResponse requires background only when enriching", () => {
+  const body = '{"summary":"s","recommendedQueries":[]}';
+  assert.throws(() => parseSummaryResponse(body, true), /Invalid background/);
+  assert.equal(parseSummaryResponse(body, false).background, "");
+});
+
 test("parseSummaryResponse rejects non-JSON and wrong shapes", () => {
-  assert.throws(() => parseSummaryResponse("nope"), /Parse JSON/);
+  assert.throws(() => parseSummaryResponse("nope", false), /Parse JSON/);
   assert.throws(
-    () => parseSummaryResponse('{"summary":"","recommendedQueries":[]}'),
+    () => parseSummaryResponse('{"summary":"","recommendedQueries":[]}', false),
     /Invalid summary/,
   );
   assert.throws(
-    () => parseSummaryResponse('{"summary":"s","recommendedQueries":"x"}'),
+    () =>
+      parseSummaryResponse('{"summary":"s","recommendedQueries":"x"}', false),
     /Invalid recommendedQueries/,
   );
 });
@@ -254,6 +262,7 @@ test("parseSummaryResponse rejects non-JSON and wrong shapes", () => {
 test("toFinding assembles a Finding", () => {
   const f = toFinding(item("p", "ps"), results, {
     summary: "s",
+    background: "b",
     recommendedQueries: ["a"],
   });
   assert.equal(f.query, "cur");
@@ -298,4 +307,23 @@ test("waitForDone loops until done, case-insensitive and trimmed", async () => {
   await waitForDone(ask, "msg");
   assert.equal(prompts.length, 3);
   assert.equal(prompts[0], "msg");
+});
+
+test("buildSummaryPrompt: background instructions follow config.enrich", () => {
+  const input = {item: item("", ""), results, explored: []};
+  const on = buildSummaryPrompt({...input, config: Config.parse({maxBackgroundWords: 80})});
+  assert.match(on, /"background": string/);
+  assert.match(on, /background must be at most 80 words/);
+  const off = buildSummaryPrompt({...input, config: Config.parse({enrich: false})});
+  assert.doesNotMatch(off, /background/i);
+});
+
+test("Command: --enrich and --no-enrich become an enrich override", () => {
+  const base = ["new", "--query", "a"];
+  assert.deepEqual(Command.parse([...base, "--no-enrich"]).overrides, {enrich: false});
+  assert.deepEqual(Command.parse([...base, "--enrich"]).overrides, {enrich: true});
+  assert.deepEqual(Command.parse([...base, "--max-background-words", "50"]).overrides, {maxBackgroundWords: 50});
+  assert.throws(() => Command.parse([...base, "--enrich", "--no-enrich"]), /conflict/);
+  assert.equal(Config.parse({}).enrich, true);
+  assert.throws(() => Config.parse({enrich: "no"}), /enrich/);
 });

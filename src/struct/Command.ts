@@ -11,7 +11,9 @@ Options:
   --max-context-tokens <n>       (default 16384, 1024-32768)
   --max-summary-words <n>        (default 500)
   --max-recommended-queries <n>  (default 5)
-  --max-final-report-words <n>   (default 5000)`;
+  --max-final-report-words <n>   (default 5000)
+  --max-background-words <n>     (default 200)
+  --enrich | --no-enrich         add model-knowledge background (default on)`;
 
 const FLAG_TO_CONFIG_KEY: Record<string, string> = {
   "search-top-k": "searchTopK",
@@ -19,6 +21,7 @@ const FLAG_TO_CONFIG_KEY: Record<string, string> = {
   "max-summary-words": "maxSummaryWords",
   "max-recommended-queries": "maxRecommendedQueries",
   "max-final-report-words": "maxFinalReportWords",
+  "max-background-words": "maxBackgroundWords",
 };
 
 const OPTIONS = {
@@ -29,13 +32,18 @@ const OPTIONS = {
   "max-summary-words": {type: "string"},
   "max-recommended-queries": {type: "string"},
   "max-final-report-words": {type: "string"},
+  "max-background-words": {type: "string"},
+  "enrich": {type: "boolean"},
+  "no-enrich": {type: "boolean"},
 } as const;
+
+export type Overrides = Record<string, number | boolean>;
 
 export class Command {
   kind: "new" | "resume" | undefined;
   queries: string[] | undefined;
   slug: string | undefined;
-  overrides: Record<string, number> | undefined;
+  overrides: Overrides | undefined;
 
   static new(): Command {
     const o = new Command();
@@ -57,6 +65,10 @@ export class Command {
       parseArgs({args: raw, options: OPTIONS, allowPositionals: true}),
     );
     const [kind, ...rest] = positionals;
+    assert(
+      !(values.enrich === true && values["no-enrich"] === true),
+      fmsg("--enrich and --no-enrich conflict", trc),
+    );
     const overrides = toOverrides(values);
 
     if (kind === "new") return parseNew(values, rest, overrides, fmsg, trc);
@@ -72,7 +84,7 @@ type Fmsg = (...m: (string | Trace)[]) => string;
 function parseNew(
   values: Values,
   rest: string[],
-  overrides: Record<string, number>,
+  overrides: Overrides,
   fmsg: Fmsg,
   trc: Trace,
 ): Command {
@@ -95,7 +107,7 @@ function parseNew(
 function parseResume(
   values: Values,
   rest: string[],
-  overrides: Record<string, number>,
+  overrides: Overrides,
   fmsg: Fmsg,
   trc: Trace,
 ): Command {
@@ -117,8 +129,10 @@ function parseResume(
   return o;
 }
 
-function toOverrides(values: Record<string, unknown>): Record<string, number> {
-  const out: Record<string, number> = {};
+function toOverrides(values: Record<string, unknown>): Overrides {
+  const out: Overrides = {};
+  if (values["enrich"] === true) out["enrich"] = true;
+  if (values["no-enrich"] === true) out["enrich"] = false;
   for (const [flag, key] of Object.entries(FLAG_TO_CONFIG_KEY)) {
     const v = values[flag];
     if (typeof v === "string") out[key] = Number(v);

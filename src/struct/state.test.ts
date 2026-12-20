@@ -81,6 +81,7 @@ test("ResearchState.parse restores pendingReview", () => {
       query: "a",
       parentQuery: "",
       summary: "s",
+      background: "",
       results: [],
       recommendedQueries: ["x"],
     },

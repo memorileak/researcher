@@ -1,6 +1,6 @@
 # Spec Delta: Model-knowledge enrichment (on by default)
 
-Status: proposed
+Status: implemented
 
 Original spec: `SPEC.md` (V1). Built after `SPEC-providers.md` and `SPEC-search-context.md`.
 

@@ -25,9 +25,16 @@ export function buildSummaryPrompt(input: SummaryPromptInput): string {
   return sections.filter((s) => s !== "").join("\n\n");
 }
 
-export type ParsedSummary = {summary: string; recommendedQueries: string[]};
+export type ParsedSummary = {
+  summary: string;
+  background: string;
+  recommendedQueries: string[];
+};
 
-export function parseSummaryResponse(text: string): ParsedSummary {
+export function parseSummaryResponse(
+  text: string,
+  enrich: boolean,
+): ParsedSummary {
   const fmsg = (...m: (string | Trace)[]) =>
     `[parseSummaryResponse] ${m.join("; ")}`;
   const trc = Trace.new();
@@ -37,7 +44,7 @@ export function parseSummaryResponse(text: string): ParsedSummary {
     JSON.parse(stripFence(text)),
   );
   const rec = asRecord(raw, fmsg, trc);
-  const {summary, recommendedQueries} = rec;
+  const {summary, background, recommendedQueries} = rec;
   assert(
     typeof summary === "string" && summary.trim() !== "",
     fmsg("Invalid summary", trc),
@@ -46,8 +53,13 @@ export function parseSummaryResponse(text: string): ParsedSummary {
     isStringArray(recommendedQueries),
     fmsg("Invalid recommendedQueries", trc),
   );
+  assert(
+    !enrich || typeof background === "string",
+    fmsg("Invalid background", trc),
+  );
   return {
     summary: summary.trim(),
+    background: typeof background === "string" ? background.trim() : "",
     recommendedQueries: recommendedQueries
       .map((q) => q.trim())
       .filter((q) => q !== ""),
@@ -63,6 +75,7 @@ export function toFinding(
     query: item.query,
     parentQuery: item.parentQuery,
     summary: parsed.summary,
+    background: parsed.background,
     results,
     recommendedQueries: parsed.recommendedQueries,
   });
@@ -95,14 +108,26 @@ function renderExplored(explored: string[]): string {
 }
 
 function instructions(config: Config): string {
+  const enrich = config.enrich === true;
+  const shape = enrich
+    ? '{"summary": string, "background": string, "recommendedQueries": string[]}'
+    : '{"summary": string, "recommendedQueries": string[]}';
   return [
     "Summarize the current query using the search results, in the context of the parent query and summary if any.",
     `Then recommend up to ${config.maxRecommendedQueries} new sub-queries worth exploring next.`,
     "Respond with JSON only, no prose and no code fence, in exactly this shape:",
-    '{"summary": string, "recommendedQueries": string[]}',
-    `The summary must be at most ${config.maxSummaryWords} words.`,
+    shape,
+    `The summary must be at most ${config.maxSummaryWords} words and use only the search results.`,
+    ...(enrich ? backgroundRules(config) : []),
     `recommendedQueries must contain at most ${config.maxRecommendedQueries} items.`,
   ].join("\n");
+}
+
+function backgroundRules(config: Config): string[] {
+  return [
+    `The background must be at most ${config.maxBackgroundWords} words. Use your general knowledge only for context the search results lack (definitions, concepts the pages assume). It must not restate or contradict the results; if they conflict, the results win. Use an empty string if there is nothing useful to add.`,
+    "recommendedQueries may draw on both the results and your knowledge.",
+  ];
 }
 
 function stripFence(text: string): string {
@@ -110,8 +135,14 @@ function stripFence(text: string): string {
   return m?.[1] ?? text;
 }
 
+export const BACKGROUND_LABEL =
+  "Background (model knowledge, not sourced):";
+
 export function findingToItem(finding: Finding): string {
-  return `### ${finding.query}\n${finding.summary}`;
+  const head = `### ${finding.query}\n${finding.summary}`;
+  const background = finding.background ?? "";
+  if (background === "") return head;
+  return `${head}\n\n${BACKGROUND_LABEL}\n${background}`;
 }
 
 export function buildFinalReportPrompt(
@@ -125,6 +156,7 @@ export function buildFinalReportPrompt(
       "Write a single coherent Markdown research report that combines the notes above.",
       `The report must be at most ${maxWords} words.`,
       "Use headings, merge overlapping points and keep the key facts.",
+      ...backgroundReportRules(),
       "Do not invent URLs or facts. Do not include a Sources section; it is appended separately.",
       "Respond with the Markdown report only.",
     ].join("\n"),
@@ -141,8 +173,15 @@ export function buildPartialReportPrompt(
     [
       "Condense the notes above into Markdown, keeping the key facts and the headings.",
       `The result must be at most ${maxWords} words.`,
+      ...backgroundReportRules(),
       "Do not invent URLs or facts. Do not include a Sources section.",
       "Respond with the Markdown only.",
     ].join("\n"),
   ].join("\n\n");
+}
+
+function backgroundReportRules(): string[] {
+  return [
+    `Notes may contain passages introduced by "${BACKGROUND_LABEL}". Keep that content separate from sourced content: place it only in passages inside the relevant sections, each introduced by exactly "${BACKGROUND_LABEL}", never merge it into sourced statements and never cite a source for it.`,
+  ];
 }
