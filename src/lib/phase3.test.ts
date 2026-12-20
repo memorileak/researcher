@@ -234,7 +234,9 @@ test("report prompts instruct labelled background passages", async () => {
 test("default search budget needs LLM_CONTEXT_TOKENS of 34818", () => {
   const c = Config.defaults();
   assert.equal(
-    (c.maxContextTokens ?? 0) + Math.ceil(1.5 * (c.maxSummaryWords ?? 0)) + 1000,
+    (c.maxContextTokens ?? 0) +
+      Math.ceil(1.5 * (c.maxSummaryWords ?? 0)) +
+      1000,
     34818,
   );
 });

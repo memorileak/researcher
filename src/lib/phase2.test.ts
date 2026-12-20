@@ -301,7 +301,11 @@ test("reviewMessage follows the spec wording", () => {
 });
 
 test("waitForReview loops until a command, case-insensitive and trimmed", async () => {
-  for (const [typed, expected] of [[" Done ", "done"], ["STOP", "stop"], [" end", "end"]]) {
+  for (const [typed, expected] of [
+    [" Done ", "done"],
+    ["STOP", "stop"],
+    [" end", "end"],
+  ]) {
     const answers = ["nope", "", typed];
     const prompts: string[] = [];
     const ask = async (p: string) => {

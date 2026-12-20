@@ -424,7 +424,12 @@ test("flow: stop adds no queries but queued queries are still explored", async (
   await withTmp(async (dir) => {
     const stub = stubFetch(llm);
     const ask = answering((n) => (n === 1 ? "stop" : "done"));
-    await run(dir, ["new", "--query", "a", "--query", "b", "--slug", "s"], stub, ask);
+    await run(
+      dir,
+      ["new", "--query", "a", "--query", "b", "--slug", "s"],
+      stub,
+      ask,
+    );
     assert.deepEqual(stub.braveQueries, ["a", "b", "y"]);
     assert.equal((await loadState(dir, "s")).status, "done");
   });
@@ -434,7 +439,12 @@ test("flow: end skips the queue and reports the findings so far", async () => {
   await withTmp(async (dir) => {
     const stub = stubFetch(llm);
     const ask = answering(() => "end");
-    await run(dir, ["new", "--query", "a", "--query", "b", "--slug", "s"], stub, ask);
+    await run(
+      dir,
+      ["new", "--query", "a", "--query", "b", "--slug", "s"],
+      stub,
+      ask,
+    );
     assert.deepEqual(stub.braveQueries, ["a"]);
     const report = await readFile(reportPath(dir, "s"), "utf8");
     assert.match(report, /REPORT BODY/);
@@ -450,11 +460,18 @@ test("flow: resume after end goes to the report without searching", async () => 
   await withTmp(async (dir) => {
     let fail = true;
     const stub = stubFetch((p) => {
-      if (fail && p.includes("writing a research report")) throw new Error("llm down");
+      if (fail && p.includes("writing a research report"))
+        throw new Error("llm down");
       return llm(p);
     });
     await assert.rejects(
-      () => run(dir, ["new", "--query", "a", "--query", "b", "--slug", "s"], stub, answering(() => "end")),
+      () =>
+        run(
+          dir,
+          ["new", "--query", "a", "--query", "b", "--slug", "s"],
+          stub,
+          answering(() => "end"),
+        ),
       /llm down/,
     );
     const mid = await loadState(dir, "s");
@@ -462,7 +479,12 @@ test("flow: resume after end goes to the report without searching", async () => 
     assert.equal(mid.queue?.length, 0);
 
     fail = false;
-    await run(dir, ["resume", "s"], stub, answering(() => "done"));
+    await run(
+      dir,
+      ["resume", "s"],
+      stub,
+      answering(() => "done"),
+    );
     assert.deepEqual(stub.braveQueries, ["a"]);
     assert.match(await readFile(reportPath(dir, "s"), "utf8"), /REPORT BODY/);
   });
