@@ -4,25 +4,25 @@ Verify command for every task unless stated: `pnpm test` (builds, then runs all 
 
 ## Phase A: Providers
 
-- [ ] **A1: Env fields.** Add `llmProvider`, `llmApiStyle`, `llmMaxOutputTokens`, `llmExtraHeaders` to `Env` (new/parse). Validate `LLM_API_STYLE` ∈ {chat, responses}, `LLM_MAX_OUTPUT_TOKENS` positive int, `LLM_EXTRA_HEADERS` JSON object of strings. Provider name checked against the registry key list (a stub list until A3).
+- [x] **A1: Env fields.** Add `llmProvider`, `llmApiStyle`, `llmMaxOutputTokens`, `llmExtraHeaders` to `Env` (new/parse). Validate `LLM_API_STYLE` ∈ {chat, responses}, `LLM_MAX_OUTPUT_TOKENS` positive int, `LLM_EXTRA_HEADERS` JSON object of strings. Provider name checked against the registry key list (a stub list until A3).
   - Acceptance: P criteria 5, 6 (parse part). Invalid JSON, non-string values, unknown provider each fail with a clear message.
   - Files: `src/struct/Env.ts`, `src/struct/structs.test.ts`
-- [ ] **A2: openaiChat protocol.** Move the current `/chat/completions` logic to `src/lib/providers/openaiChat.ts` behind `ChatProvider`; add `types.ts` (`ChatRequest` class). Failures include status and a truncated body.
+- [x] **A2: openaiChat protocol.** Move the current `/chat/completions` logic to `src/lib/providers/openaiChat.ts` behind `ChatProvider`; add `types.ts` (`ChatRequest` class). Failures include status and a truncated body.
   - Acceptance: request URL, headers and body asserted with a stub fetch; reply parsing as today.
   - Files: `src/lib/providers/types.ts`, `openaiChat.ts`, test
-- [ ] **A3: Registry and `llm.ts`.** `registry.ts` with the `openai` and `openrouter` presets; `makeChat` resolves the provider, merges headers (case-insensitive, extra over preset), delegates. Env uses the registry for validation and the base-URL default.
+- [x] **A3: Registry and `llm.ts`.** `registry.ts` with the `openai` and `openrouter` presets; `makeChat` resolves the provider, merges headers (case-insensitive, extra over preset), delegates. Env uses the registry for validation and the base-URL default.
   - Acceptance: P criteria 1, 3. V1-only env behaves identically; header override works.
   - Files: `src/lib/providers/registry.ts`, `src/lib/llm.ts`, `Env.ts`, tests
-- [ ] **A4: openaiResponses protocol.** `/responses` with `{model, input}`; reply from `output[]` message items' `output_text` parts. Check the shape against the docs first.
+- [x] **A4: openaiResponses protocol.** `/responses` with `{model, input}`; reply from `output[]` message items' `output_text` parts. Check the shape against the docs first.
   - Acceptance: stubbed fixture parses; empty text is an error; `LLM_API_STYLE=responses` selects it.
   - Files: `providers/openaiResponses.ts`, `registry.ts`, test
-- [ ] **A5: anthropic protocol + preset.** `/messages`, `x-api-key`, `anthropic-version`, `system` split out, `max_tokens` from `LLM_MAX_OUTPUT_TOKENS` (default 16384), text blocks concatenated. `anthropic` + `responses` is rejected in Env.
+- [x] **A5: anthropic protocol + preset.** `/messages`, `x-api-key`, `anthropic-version`, `system` split out, `max_tokens` from `LLM_MAX_OUTPUT_TOKENS` (default 16384), text blocks concatenated. `anthropic` + `responses` is rejected in Env.
   - Acceptance: P criterion 2; no `Authorization` header sent.
   - Files: `providers/anthropic.ts`, `registry.ts`, `Env.ts`, test
-- [ ] **A6: ghcp preset.** Base URL and the four Copilot headers as one constant block; Bearer auth; chat by default, responses via `LLM_API_STYLE`.
+- [x] **A6: ghcp preset.** Base URL and the four Copilot headers as one constant block; Bearer auth; chat by default, responses via `LLM_API_STYLE`.
   - Acceptance: P criterion 4; headers asserted exactly.
   - Files: `registry.ts`, test
-- [ ] **A7: Startup and docs.** Confirm provider errors list valid names and happen before any state write or API call (flow test). Header values never appear in error traces (test). Update `USAGE`/README env list and fold P into `SPEC.md`.
+- [x] **A7: Startup and docs.** Confirm provider errors list valid names and happen before any state write or API call (flow test). Header values never appear in error traces (test). Update `USAGE`/README env list and fold P into `SPEC.md`.
   - Acceptance: P criteria 6, 7, 9.
   - Files: `src/flow/researchFlow.test.ts`, `src/index.ts` help text, `SPEC.md`
 

@@ -1,8 +1,10 @@
-import {assert, attempt, str, Trace} from "unhappy";
+import {assert, attempt, Trace} from "unhappy";
 import type {Env} from "../struct/Env.js";
 import type {FetchFn} from "../struct/Shared.js";
+import {PRESETS, pickProtocol} from "./providers/registry.js";
+import {ChatRequest, type ChatMessage} from "./providers/types.js";
 
-export type ChatMessage = {role: "system" | "user"; content: string};
+export type {ChatMessage};
 export type ChatFn = (messages: ChatMessage[]) => Promise<string>;
 
 export function makeChat(env: Env, fetchFn: FetchFn): ChatFn {
@@ -19,45 +21,36 @@ export async function chat(
   assert(env.llmApiKey !== undefined, fmsg("No LLM API key", trc));
   assert(env.llmBaseUrl !== undefined, fmsg("No LLM base url", trc));
   assert(env.llmModel !== undefined, fmsg("No LLM model", trc));
-  const {llmApiKey, llmBaseUrl, llmModel} = env;
-  trc.pushEntries({baseUrl: llmBaseUrl, model: llmModel});
-
-  const body = await attempt<unknown>(fmsg("Request", trc), async () => {
-    const res = await fetchFn(`${llmBaseUrl}/chat/completions`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${llmApiKey}`,
-      },
-      body: JSON.stringify({model: llmModel, messages}),
-    });
-    assert(res.ok, fmsg(`HTTP ${str(res.status)}`));
-    return res.json();
+  assert(env.llmProvider !== undefined, fmsg("No LLM provider", trc));
+  assert(env.llmApiStyle !== undefined, fmsg("No LLM api style", trc));
+  const {llmApiKey, llmBaseUrl, llmModel, llmProvider, llmApiStyle} = env;
+  trc.pushEntries({
+    provider: llmProvider,
+    style: llmApiStyle,
+    baseUrl: llmBaseUrl,
+    model: llmModel,
   });
-  return attempt(fmsg("Extract content", trc), async () =>
-    extractContent(body),
+
+  const req = ChatRequest.new();
+  req.messages = messages;
+  req.model = llmModel;
+  req.baseUrl = llmBaseUrl;
+  req.maxOutputTokens = env.llmMaxOutputTokens;
+  req.headers = mergeHeaders(
+    PRESETS[llmProvider].headers(llmApiKey),
+    env.llmExtraHeaders ?? {},
   );
+
+  const protocol = pickProtocol(llmProvider, llmApiStyle);
+  return attempt(fmsg("Call provider", trc), () => protocol(req, fetchFn));
 }
 
-function extractContent(body: unknown): string {
-  const fmsg = (...m: (string | Trace)[]) => `[extractContent] ${m.join("; ")}`;
-  const trc = Trace.new();
-  trc.push("body", body);
-  assert(typeof body === "object" && body !== null, fmsg("Not an object", trc));
-  const choices: unknown = "choices" in body ? body.choices : undefined;
-  assert(Array.isArray(choices) && choices.length > 0, fmsg("No choices", trc));
-
-  const first: unknown = choices[0];
-  assert(typeof first === "object" && first !== null, fmsg("Bad choice", trc));
-  const message: unknown = "message" in first ? first.message : undefined;
-  assert(
-    typeof message === "object" && message !== null,
-    fmsg("No message", trc),
-  );
-  const content: unknown = "content" in message ? message.content : undefined;
-  assert(
-    typeof content === "string" && content.trim() !== "",
-    fmsg("Empty content", trc),
-  );
-  return content;
+export function mergeHeaders(
+  base: Record<string, string>,
+  extra: Record<string, string>,
+): Record<string, string> {
+  const merged = new Map<string, [string, string]>();
+  for (const [k, v] of Object.entries(base)) merged.set(k.toLowerCase(), [k, v]);
+  for (const [k, v] of Object.entries(extra)) merged.set(k.toLowerCase(), [k, v]);
+  return Object.fromEntries(merged.values());
 }

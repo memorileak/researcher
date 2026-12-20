@@ -1,6 +1,6 @@
 # Spec Delta: Multi-provider LLM support
 
-Status: proposed
+Status: implemented
 
 Original spec: `SPEC.md` (V1). Build order of the three deltas: **providers** → search-context → enrichment.
 

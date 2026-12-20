@@ -116,7 +116,7 @@ The file is pre-filled with recommended queries as plain lines, so deleting or e
 - User input: `node:readline/promises`.
 - New dependencies: only `@types/node` (dev). No SDKs, no test framework.
 
-Env vars: `BRAVE_API_KEY` (required), `LLM_API_KEY` (required), `LLM_BASE_URL` (default `https://api.openai.com/v1`), `LLM_MODEL` (required), `LLM_CONTEXT_TOKENS` (required, positive integer: the model's context window), `RESEARCH_DIR` is not supported in V1. Data root is fixed at `./data`.
+Env vars: `BRAVE_API_KEY` (required), `LLM_API_KEY` (required), `LLM_PROVIDER` (`openai` default, `openrouter`, `anthropic`, `ghcp`), `LLM_API_STYLE` (`chat`|`responses`), `LLM_MAX_OUTPUT_TOKENS` (Anthropic default 16384), `LLM_EXTRA_HEADERS` (JSON, merged over preset headers), `LLM_BASE_URL` (default from the provider preset), `LLM_MODEL` (required), `LLM_CONTEXT_TOKENS` (required, positive integer: the model's context window), `RESEARCH_DIR` is not supported in V1. Data root is fixed at `./data`.
 
 ## Commands
 
