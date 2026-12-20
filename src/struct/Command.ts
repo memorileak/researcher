@@ -13,6 +13,7 @@ Options:
   --max-recommended-queries <n>  (default 5) max sub-queries the LLM suggests per round
   --max-final-report-words <n>   (default 4500) target length of the final report body, the Sources section is added on top
   --max-background-words <n>     (default 200) target length of each background (only with enrich)
+  --breadth-first                (new only, default depth-first) explore queries in FIFO order; a run keeps its order on resume
   --enrich | --no-enrich         (default on) let the LLM add background from its own knowledge 
 
 Environment (see README.md for details and sizing rules):
@@ -43,6 +44,7 @@ const OPTIONS = {
   "max-background-words": {type: "string"},
   "enrich": {type: "boolean"},
   "no-enrich": {type: "boolean"},
+  "breadth-first": {type: "boolean"},
 } as const;
 
 export type Overrides = Record<string, number | boolean>;
@@ -128,6 +130,10 @@ function parseResume(
     values.slug === undefined,
     fmsg("--slug is not valid for resume", trc),
   );
+  assert(
+    overrides["breadthFirst"] === undefined,
+    fmsg("--breadth-first is not valid for resume; the order is fixed", trc),
+  );
 
   const o = Command.new();
   o.kind = "resume";
@@ -141,6 +147,7 @@ function toOverrides(values: Record<string, unknown>): Overrides {
   const out: Overrides = {};
   if (values["enrich"] === true) out["enrich"] = true;
   if (values["no-enrich"] === true) out["enrich"] = false;
+  if (values["breadth-first"] === true) out["breadthFirst"] = true;
   for (const [flag, key] of Object.entries(FLAG_TO_CONFIG_KEY)) {
     const v = values[flag];
     if (typeof v === "string") out[key] = Number(v);

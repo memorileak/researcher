@@ -31,6 +31,7 @@ Every task also meets: prettier-formatted, AGENTS.md style (unhappy, no `any`/`a
   - Deps: T3
 
 ### Checkpoint: Foundation
+
 - [x] `pnpm test` and `pnpm build` pass; structs round-trip; review with human.
 
 ## Phase 2: I/O libraries and pure helpers
@@ -61,11 +62,12 @@ Every task also meets: prettier-formatted, AGENTS.md style (unhappy, no `any`/`a
 
 - [x] **T9: Review file render/parse and wait for `done`** (M)
   - Acceptance: `renderReviewFile` matches the spec format (comment header, explored as `#` lines, recommended as plain lines); `parseReviewFile` ignores `#` and blank lines and trims; `waitForDone(ask)` loops until `done` (case-insensitive, trimmed) using an injected `ask` function; the console message matches the spec.
-  - Verify: tests for round-trip, edits, empty list, comments only, `Done`/` done `/other-then-done.
+  - Verify: tests for round-trip, edits, empty list, comments only, `Done`/`done`/other-then-done.
   - Files: `src/lib/review.ts` + test; readline wiring in `src/lib/cli.ts`
   - Deps: T2
 
 ### Checkpoint: I/O libraries
+
 - [x] All lib tests pass with stubs; no network used; review with human.
 
 ## Phase 3: Report logic
@@ -89,6 +91,7 @@ Every task also meets: prettier-formatted, AGENTS.md style (unhappy, no `any`/`a
   - Deps: T2
 
 ### Checkpoint: Report logic
+
 - [x] Single-call and map-reduce paths both covered; review with human.
 
 ## Phase 4: Nodes
@@ -130,6 +133,7 @@ Every task also meets: prettier-formatted, AGENTS.md style (unhappy, no `any`/`a
   - Deps: T11, T12, T17
 
 ### Checkpoint: Nodes
+
 - [x] Every node has branch tests; build is clean; review with human.
 
 ## Phase 5: Flow, entry, end-to-end
@@ -153,6 +157,7 @@ Every task also meets: prettier-formatted, AGENTS.md style (unhappy, no `any`/`a
   - Deps: T20
 
 ### Checkpoint: Complete
+
 - [x] All 11 + 8a SPEC success criteria met
 - [x] `pnpm test` and `pnpm build` pass
 - [x] Ready for review

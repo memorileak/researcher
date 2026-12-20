@@ -1,20 +1,33 @@
 import type {AskFn} from "../struct/Shared.js";
 
-export function renderReviewFile(
-  recommended: string[],
-  explored: string[],
-): string {
+export const PREVIEW_SUMMARY_WORDS = 100;
+
+export type ReviewView = {
+  file: string;
+  query: string;
+  summary: string;
+  recommended: string[];
+  explored: string[];
+};
+
+export function renderReviewFile(view: ReviewView): string {
+  const summary = truncateWords(view.summary, PREVIEW_SUMMARY_WORDS);
   const lines = [
+    `# Current query: ${oneLine(view.query)}`,
+    "#",
+    "# Summary:",
+    ...summary.split(/\r?\n/).map(commentLine),
+    "#",
     "# The following are the recommended queries to explore further:",
-    ...recommended.map((q, i) => `# ${i + 1}. ${oneLine(q)}`),
+    ...view.recommended.map((q, i) => `# ${i + 1}. ${oneLine(q)}`),
     "#",
     "# Already explored queries:",
-    ...explored.map((q) => `# - ${oneLine(q)}`),
+    ...view.explored.map((q) => `# - ${oneLine(q)}`),
     "#",
     "# Edit the list below. One query per line.",
     "# Lines starting with '#' are ignored.",
     "# An empty list adds no new queries; queued queries are still explored.",
-    ...recommended.map(oneLine),
+    ...view.recommended.map(oneLine),
   ];
   return lines.join("\n") + "\n";
 }
@@ -26,18 +39,33 @@ export function parseReviewFile(text: string): string[] {
     .filter(isQueryLine);
 }
 
-export function reviewMessage(file: string, recommended: string[]): string {
-  const numbered = recommended.map((q, i) => `${i + 1}. ${q}`);
+export function reviewMessage(view: ReviewView): string {
+  const numbered = view.recommended.map((q, i) => `${i + 1}. ${q}`);
   return [
+    `Current query: ${oneLine(view.query)}`,
+    "",
+    "Summary:",
+    truncateWords(view.summary, PREVIEW_SUMMARY_WORDS),
+    "",
     "The following are the recommended queries to explore further:",
     ...(numbered.length > 0 ? numbered : ["(none)"]),
-    `Please edit them as needed in the file \`${file}\` and save it.`,
+    "",
+    `Please edit them as needed in the file \`${view.file}\` and save it.`,
     "Each next query should be provided in a new line.",
     "Lines starting with `#` will be ignored.",
+    "",
     "Once you are done, please type 'done' here to continue the research process.",
     "Or type 'stop' to go no further on this route (queued queries are still explored),",
     "or 'end' to skip all queued queries and write the final report now.",
   ].join("\n");
+}
+
+export function truncateWords(text: string, maxWords: number): string {
+  const words = [...text.trim().matchAll(/\S+/g)];
+  if (words.length <= maxWords) return text.trim();
+  const last = words[maxWords - 1];
+  const end = (last?.index ?? 0) + (last?.[0].length ?? 0);
+  return `${text.trim().slice(0, end)} …`;
 }
 
 export type ReviewCommand = "done" | "stop" | "end";
@@ -65,6 +93,10 @@ export async function waitForReview(
 
 function isQueryLine(line: string): boolean {
   return line !== "" && !line.startsWith("#");
+}
+
+function commentLine(line: string): string {
+  return line.trim() === "" ? "#" : `# ${line}`;
 }
 
 function oneLine(s: string): string {

@@ -9,6 +9,7 @@ export class Config {
   maxFinalReportWords: number | undefined;
   maxBackgroundWords: number | undefined;
   enrich: boolean | undefined;
+  breadthFirst: boolean | undefined;
 
   static new(): Config {
     const o = new Config();
@@ -19,6 +20,7 @@ export class Config {
     o.maxFinalReportWords = undefined;
     o.maxBackgroundWords = undefined;
     o.enrich = undefined;
+    o.breadthFirst = undefined;
     return o;
   }
 
@@ -73,6 +75,12 @@ export class Config {
       fmsg("enrich must be a boolean", trc),
     );
     o.enrich = enrich ?? true;
+    const breadthFirst = rec["breadthFirst"];
+    assert(
+      breadthFirst === undefined || typeof breadthFirst === "boolean",
+      fmsg("breadthFirst must be a boolean", trc),
+    );
+    o.breadthFirst = breadthFirst ?? false;
     return o;
   }
 }

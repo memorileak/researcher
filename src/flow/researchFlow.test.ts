@@ -11,6 +11,7 @@ import {
 import type {Stub} from "../node/testUtil.js";
 import {loadState, reportPath, reviewPath, saveState} from "../lib/store.js";
 import {Command} from "../struct/Command.js";
+import {Config} from "../struct/Config.js";
 import {Finding} from "../struct/Finding.js";
 import {PendingReview} from "../struct/PendingReview.js";
 import {QueueItem} from "../struct/QueueItem.js";
@@ -487,5 +488,79 @@ test("flow: resume after end goes to the report without searching", async () => 
     );
     assert.deepEqual(stub.braveQueries, ["a"]);
     assert.match(await readFile(reportPath(dir, "s"), "utf8"), /REPORT BODY/);
+  });
+});
+
+const TREE: Record<string, string[]> = {
+  A: ["a1", "a2"],
+  a1: ["x"],
+  P: ["p1"],
+};
+
+function treeLlm(prompt: string): string {
+  if (!prompt.includes("Current query:")) return "REPORT BODY";
+  const q = /Current query: (.+)/.exec(prompt)?.[1] ?? "";
+  return summaryReply(`summary of ${q}`, TREE[q] ?? []);
+}
+
+test("flow: depth-first explores a subtree before the next initial query", async () => {
+  await withTmp(async (dir) => {
+    const stub = stubFetch(treeLlm);
+    const ask = scriptedAsk(dir, "s", async () => {});
+    await run(
+      dir,
+      ["new", "--query", "A", "--query", "B", "--slug", "s"],
+      stub,
+      ask,
+    );
+    assert.deepEqual(stub.braveQueries, ["A", "a1", "x", "a2", "B"]);
+    const a2 = stub.llmPrompts.find((p) => p.includes("Current query: a2"));
+    assert.match(a2 ?? "", /Parent query: A/);
+    assert.match(a2 ?? "", /summary of A/);
+  });
+});
+
+test("flow: --breadth-first keeps the FIFO order", async () => {
+  await withTmp(async (dir) => {
+    const stub = stubFetch(treeLlm);
+    const ask = scriptedAsk(dir, "s", async () => {});
+    await run(
+      dir,
+      ["new", "--query", "A", "--query", "B", "--slug", "s", "--breadth-first"],
+      stub,
+      ask,
+    );
+    assert.deepEqual(stub.braveQueries, ["A", "B", "a1", "a2", "x"]);
+  });
+});
+
+test("flow: depth-first stop backtracks to the next queued query", async () => {
+  await withTmp(async (dir) => {
+    const stub = stubFetch(treeLlm);
+    let reviews = 0;
+    const ask: AskFn = async (prompt) => {
+      if (!prompt.includes("recommended queries")) return "done";
+      reviews += 1;
+      return reviews === 2 ? "stop" : "done";
+    };
+    await run(
+      dir,
+      ["new", "--query", "A", "--query", "B", "--slug", "s"],
+      stub,
+      ask,
+    );
+    assert.deepEqual(stub.braveQueries, ["A", "a1", "a2", "B"]);
+  });
+});
+
+test("flow: resume keeps the order saved at the start of the run", async () => {
+  await withTmp(async (dir) => {
+    const state = startState("s", ["P", "Q"]);
+    state.config = Config.parse({breadthFirst: true});
+    await saveState(dir, state);
+    const stub = stubFetch(treeLlm);
+    const ask = scriptedAsk(dir, "s", async () => {});
+    await run(dir, ["resume", "s"], stub, ask);
+    assert.deepEqual(stub.braveQueries, ["P", "Q", "p1"]);
   });
 });

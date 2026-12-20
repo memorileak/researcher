@@ -12,6 +12,8 @@ import {Command} from "../struct/Command.js";
 import {Finding} from "../struct/Finding.js";
 import {PendingReview} from "../struct/PendingReview.js";
 import {QueueItem} from "../struct/QueueItem.js";
+import {Config} from "../struct/Config.js";
+import {ResearchState} from "../struct/ResearchState.js";
 import {EnqueueNode} from "./EnqueueNode.js";
 import {InitNode} from "./InitNode.js";
 import {PickQueryNode} from "./PickQueryNode.js";
@@ -249,6 +251,7 @@ test("ReviewQueriesNode: writes the file, waits, reads the edited list", async (
       messages.push(m);
       const written = await readFile(file, "utf8");
       assert.match(written, /^rec1$/m);
+      assert.match(written, /^# Current query: a\n#\n# Summary:\n# s\n#\n/);
       await writeFile(file, "# c\nedited\n\nrec2\n");
       return "done";
     };
@@ -256,6 +259,7 @@ test("ReviewQueriesNode: writes the file, waits, reads the edited list", async (
     await new ReviewQueriesNode().run(shared);
     assert.deepEqual(shared.nextQueries, ["edited", "rec2"]);
     assert.match(messages[0] ?? "", /1\. rec1\n2\. rec2/);
+    assert.match(messages[0] ?? "", /^Current query: a\n\nSummary:\ns\n\n/);
   });
 });
 
@@ -446,4 +450,40 @@ test("ReportNode: fails when the context cannot hold the report", async () => {
 
 test("state file path is under data/<slug>/", () => {
   assert.equal(statePath("data", "x"), "data/x/state.json");
+});
+
+test("InitNode: new saves the order from --breadth-first", async () => {
+  await withTmp(async (dir) => {
+    const depth = makeShared(dir);
+    await new InitNode(Command.parse(["new", "--query", "a"])).run(depth);
+    assert.equal(depth.state?.config?.breadthFirst, false);
+
+    const breadth = makeShared(dir);
+    await new InitNode(
+      Command.parse(["new", "--query", "a", "--breadth-first"]),
+    ).run(breadth);
+    assert.equal(breadth.state?.config?.breadthFirst, true);
+  });
+});
+
+test("EnqueueNode: depth-first puts new queries first, breadth-first last", async () => {
+  for (const breadthFirst of [false, true]) {
+    await withTmp(async (dir) => {
+      const config = Config.parse({breadthFirst});
+      const state = ResearchState.start("e", ["a", "b"], config);
+      state.queue = state.queue?.slice(1) ?? [];
+      state.pendingReview = pending("a", "sum a", []);
+      const shared = makeShared(dir, {state});
+      shared.nextQueries = ["a1", "a2"];
+      assert.equal(await new EnqueueNode().run(shared), "continue");
+      assert.deepEqual(
+        state.queue?.map((q) => q.query),
+        breadthFirst ? ["b", "a1", "a2"] : ["a1", "a2", "b"],
+      );
+      assert.equal(
+        state.queue?.find((q) => q.query === "a2")?.parentQuery,
+        "a",
+      );
+    });
+  }
 });

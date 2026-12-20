@@ -1,10 +1,10 @@
-# Spec: Researcher Agent — V1 (implemented)
+# Spec: Researcher Agent — V1.1 (implemented)
 
 ## Objective
 
-A CLI AI agent that researches a list of topics by BFS traversal of queries, with a human in the loop between iterations, and writes a final Markdown research report.
+A CLI AI agent that researches a list of topics by depth-first (default) or breadth-first traversal of queries, with a human in the loop between iterations, and writes a final Markdown research report.
 
-- **User:** a person doing desk research who wants LLM-assisted breadth-first exploration but keeps control of which sub-queries get explored.
+- **User:** a person doing desk research who wants LLM-assisted exploration but keeps control of which sub-queries get explored.
 - **Core loop:** pick query → Brave search → LLM summary + recommended sub-queries → user edits/confirms the next queries in a text file → enqueue → repeat → final report.
 - **Resumable:** state is dumped to JSON after every step that changes it, so a crash or Ctrl-C loses at most one in-flight step.
 
@@ -19,17 +19,17 @@ InitNode ─► PickQueryNode ─► SearchNode ─► SummarizeNode ─► Revi
                                                          ReportNode ◄───────────────┘
 ```
 
-| Node | Job | Action out |
-|---|---|---|
-| `InitNode` | New research: build state from queries, explored set = initial queries, queue = initial queries. Resume: load and parse `state.json`. | `pick` (no pending review) / `review` (pending review exists) / `finish` (queue empty or status `reporting`) / `exit` (done and report exists; goes to a small `EndNode`) |
-| `PickQueryNode` | Dequeue the next `QueueItem` (FIFO) into `shared.current`. | default |
-| `SearchNode` | Brave Search API, top `searchTopK` results into `shared.current.results`. | default |
-| `SummarizeNode` | Build the prompt (parent query/summary, current query, results, explored queries). Call LLM for `{summary, background, recommendedQueries}` (`background` only when `enrich` is on). Append a `Finding`. Set `pendingReview`. **Save state.** | default |
-| `ReviewQueriesNode` | Write `next-queries.txt`, prompt the user, wait for `done`, parse the file into `nextQueries`. | default |
-| `EnqueueNode` | For each next query: push to queue (with parent = the current query and summary) and add to the explored set. Clear `pendingReview`. **Save state.** | `continue` (queue non-empty after enqueueing) / `finish` (queue empty) |
-| `ReportNode` | Estimate the size of all summaries. If they fit the context budget, one LLM call writes the report body. Otherwise run the map-reduce step (see Report generation). Append the deterministic `## Sources` section, write `report.md`, mark state `done`. **Save state.** | end |
+| Node                | Job                                                                                                                                                                                                                                                                      | Action out                                                                                                                                                                |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `InitNode`          | New research: build state from queries, explored set = initial queries, queue = initial queries. Resume: load and parse `state.json`.                                                                                                                                    | `pick` (no pending review) / `review` (pending review exists) / `finish` (queue empty or status `reporting`) / `exit` (done and report exists; goes to a small `EndNode`) |
+| `PickQueryNode`     | Dequeue the first `QueueItem` into `shared.current`.                                                                                                                                                                                                                     | default                                                                                                                                                                   |
+| `SearchNode`        | Brave Search API, top `searchTopK` results into `shared.current.results`.                                                                                                                                                                                                | default                                                                                                                                                                   |
+| `SummarizeNode`     | Build the prompt (parent query/summary, current query, results, explored queries). Call LLM for `{summary, background, recommendedQueries}` (`background` only when `enrich` is on). Append a `Finding`. Set `pendingReview`. **Save state.**                            | default                                                                                                                                                                   |
+| `ReviewQueriesNode` | Write `next-queries.txt`, show the current query and its summary (first 100 words), prompt the user, wait for `done`, parse the file into `nextQueries`.                                                                                                                 | default                                                                                                                                                                   |
+| `EnqueueNode`       | For each next query: add to the queue (with parent = the current query and summary) and to the explored set. Depth-first inserts them at the front in the listed order; breadth-first appends them. Clear `pendingReview`. **Save state.**                               | `continue` (queue non-empty after enqueueing) / `finish` (queue empty)                                                                                                    |
+| `ReportNode`        | Estimate the size of all summaries. If they fit the context budget, one LLM call writes the report body. Otherwise run the map-reduce step (see Report generation). Append the deterministic `## Sources` section, write `report.md`, mark state `done`. **Save state.** | end                                                                                                                                                                       |
 
-Queue semantics: FIFO. Each queue item carries its own parent query and parent summary, so the prompt does not need a lookup. Initial queries have an empty parent.
+Queue semantics: the queue is taken from the front. Depth-first (default) inserts reviewed queries at the front, so a route is followed to its end before older queued queries (`[B]` + `[a1, a2]` gives `[a1, a2, B]`). `--breadth-first` (`new` only) appends them (FIFO). The order is `config.breadthFirst`, fixed for the run; `resume` rejects `--breadth-first`. There is no depth limit. See spec/archived/SPEC-depth-first.md. Each queue item carries its own parent query and parent summary, so the prompt does not need a lookup. Initial queries have an empty parent.
 
 Duplicate rule: a query the user lists that is already explored is deliberate. It is enqueued and explored again. The explored set is a set, so adding it is a no-op, but the finding is stored again.
 
@@ -40,18 +40,55 @@ The loop ends only when the queue is empty, checked in `EnqueueNode` after enque
 Every structure is a class with public fields, `static new()` (all fields explicitly `undefined`) and `static parse(raw: unknown)`, per AGENTS.md.
 
 ```ts
-class Config        { searchTopK; maxSummaryWords; maxRecommendedQueries; maxFinalReportWords; maxBackgroundWords; enrich }
-class QueueItem     { query: string; parentQuery: string; parentSummary: string }
-class SearchResult  { title: string; url: string; snippets: string[] }
-class Finding       { query; parentQuery; summary; background; results: SearchResult[]; recommendedQueries: string[] }
-class PendingReview { item: QueueItem; finding: Finding }   // set after summarize, cleared after enqueue
-class ResearchState {                                         // serialized to state.json (version: 3)
-  version: 3; slug: string; config: Config;
-  queue: QueueItem[]; explored: string[];                     // explored kept as array in JSON, Set in memory
-  findings: Finding[]; pendingReview: PendingReview | undefined;
+class Config {
+  breadthFirst;
+  searchTopK;
+  maxSummaryWords;
+  maxRecommendedQueries;
+  maxFinalReportWords;
+  maxBackgroundWords;
+  enrich;
+}
+class QueueItem {
+  query: string;
+  parentQuery: string;
+  parentSummary: string;
+}
+class SearchResult {
+  title: string;
+  url: string;
+  snippets: string[];
+}
+class Finding {
+  query;
+  parentQuery;
+  summary;
+  background;
+  results: SearchResult[];
+  recommendedQueries: string[];
+}
+class PendingReview {
+  item: QueueItem;
+  finding: Finding;
+} // set after summarize, cleared after enqueue
+class ResearchState {
+  // serialized to state.json (version: 4)
+  version: 4;
+  slug: string;
+  config: Config;
+  queue: QueueItem[];
+  explored: string[]; // explored kept as array in JSON, Set in memory
+  findings: Finding[];
+  pendingReview: PendingReview | undefined;
   status: "running" | "reporting" | "done";
 }
-class Shared        { state: ResearchState; env: Env; current: QueueItem | undefined; results: SearchResult[]; nextQueries: string[] }
+class Shared {
+  state: ResearchState;
+  env: Env;
+  current: QueueItem | undefined;
+  results: SearchResult[];
+  nextQueries: string[];
+}
 ```
 
 `Shared` is the PocketFlow shared store. Only `state` is persisted. `Env` holds API keys and base URLs, parsed once from `process.env`.
@@ -84,6 +121,7 @@ Resume points:
 **Decision.** `estimatedTokens(all findings' query + summary text) ≤ inputBudget` → single call. Otherwise → map-reduce.
 
 **Map-reduce** (pure functions in `lib/mapReduce.ts`, driven by `ReportNode`):
+
 1. **Batch:** pack findings in exploration order into batches, each with `estimatedTokens ≤ inputBudget`. A single finding larger than the budget fails loudly (summaries are capped by `maxSummaryWords`, so this means a misconfiguration).
 2. **Map:** one LLM call per batch produces a condensed partial report of at most `maxFinalReportWords` words, keeping the same Markdown structure.
 3. **Reduce:** if all partials together fit `inputBudget`, one final LLM call merges them into the report body of at most `maxFinalReportWords` words. Otherwise, batch the partials and repeat the map step on them. Each round must shrink the total; a round that does not shrink the estimated size fails loudly, so there is no infinite loop.
@@ -92,9 +130,15 @@ Resume points:
 ### Review file format (`next-queries.txt`)
 
 ```
+# Current query: The query these came from
+#
+# Summary:
+# First 100 words of the summary ...
+#
 # The following are the recommended queries to explore further:
 # 1. Recommended Query 1
 # 2. Recommended Query 2
+#
 # Already explored queries:
 # - Explored query A
 #
@@ -104,7 +148,7 @@ Recommended Query 1
 Recommended Query 2
 ```
 
-The file is pre-filled with recommended queries as plain lines, so deleting or editing lines is enough. The console shows the message from the request ("Please edit them as needed in the file `<file>`... type 'done'"). Input `done`, `stop` or `end` (case-insensitive, trimmed) is accepted; anything else re-prompts. The file is re-read only after `done`; `stop` and `end` ignore it. Blank lines and `#` lines are ignored, and other lines are trimmed.
+The summary is cut to 100 words (` …` appended) and every line is a `#` comment, so it never becomes a query. The console message shows the same query and summary, with a blank line between sections. See spec/archived/SPEC-review-preview.md. The file is pre-filled with recommended queries as plain lines, so deleting or editing lines is enough. The console shows the message from the request ("Please edit them as needed in the file `<file>`... type 'done'"). Input `done`, `stop` or `end` (case-insensitive, trimmed) is accepted; anything else re-prompts. The file is re-read only after `done`; `stop` and `end` ignore it. Blank lines and `#` lines are ignored, and other lines are trimmed.
 
 ## Tech Stack
 
@@ -125,7 +169,7 @@ Install: pnpm install
 Build:   pnpm build                       # node ./script/build.js (tsc -> dist/)
 Format:  pnpm exec prettier --write .
 Test:    pnpm test                        # to be changed to: pnpm build && node --test dist/**/*.test.js
-Run new: node dist/index.js new --query "Financing in Development Bank" --query "How Procurement and Contracting works in Development Bank" [--slug my-slug]
+Run new: node dist/index.js new --query "Financing in Development Bank" --query "How Procurement and Contracting works in Development Bank" [--slug my-slug] [--breadth-first]
 Resume:  node dist/index.js resume <slug>
 Params:  --search-top-k 20 --max-summary-words 700 --max-recommended-queries 5 --max-final-report-words 4500
 ```
@@ -155,7 +199,8 @@ Follows AGENTS.md (defensive programming with `unhappy`, linear code) and `.pret
 ```ts
 export class EnqueueNode extends Node<Shared> {
   async post(shared: Shared): Promise<string> {
-    const fmsg = (...m: (string | Trace)[]) => `[EnqueueNode.post] ${m.join("; ")}`;
+    const fmsg = (...m: (string | Trace)[]) =>
+      `[EnqueueNode.post] ${m.join("; ")}`;
     const trc = Trace.new();
     const review = shared.state.pendingReview;
     assert(review !== undefined, fmsg("No pending review", trc));
@@ -199,10 +244,12 @@ Conventions: files `camelCase.ts` (nodes and classes `PascalCase.ts`), classes `
 6. An empty next-queries list adds nothing and exploration continues with the queries still in the queue. The loop ends, and a report is produced, only when the queue is empty.
 7. Killing the process at any point and running `resume <slug>` continues without repeating completed Brave/LLM calls, apart from the single in-flight step.
 8. `report.md` is a single Markdown file built from all findings, with a prompt limit of `maxFinalReportWords` on the body, followed by a code-generated `## Sources` section listing every finding's result URLs.
-8a. When the estimated tokens of the combined summaries exceed the input budget, the report is produced through map-reduce and every LLM call stays within the budget. Otherwise exactly one LLM call is made.
+   8a. When the estimated tokens of the combined summaries exceed the input budget, the report is produced through map-reduce and every LLM call stays within the budget. Otherwise exactly one LLM call is made.
 9. Defaults: searchTopK 20, maxContextTokens 32768, maxSummaryWords 700, maxRecommendedQueries 5, maxFinalReportWords 4500 (tuned for a 1M-token model; see SPEC-tuned-defaults.md). Each is overridable by flag. Invalid values (non-positive integers) fail at startup with a clear error.
 10. Missing env vars, a Brave or LLM HTTP error, or malformed LLM JSON fails loudly with a nested trace message. State on disk stays valid.
 11. `pnpm build` and `pnpm test` pass.
+12. Depth-first is the default: `[B]` + `[a1, a2]` gives `[a1, a2, B]`, and A -> [a1, a2], a1 -> [x], then B is explored as A, a1, x, a2, B. `new --breadth-first` gives A, B, a1, a2, x. `resume` keeps the saved order and rejects `--breadth-first`. State version 4 rejects older files.
+13. The review prompt and `next-queries.txt` show the current query and its summary (at most 100 words), in separated sections, and the summary never leaks into the parsed queries.
 
 ## Out of Scope (Deferred)
 
@@ -211,7 +258,7 @@ Conventions: files `camelCase.ts` (nodes and classes `PascalCase.ts`), classes `
 - Other search providers or non-OpenAI LLM APIs: one provider each for V1.
 - Auto-retry and backoff on API errors: V1 fails loudly and resume is the retry.
 - Hard enforcement of word limits (truncation or re-prompt): V1 prompt-only.
-- Depth limits and token budgeting: V1 ends only when the queue is empty or the user interrupts with Ctrl-C.
+- Depth limits (depth-first can run until `stop`/`end`) and token budgeting: V1 ends only when the queue is empty or the user interrupts with Ctrl-C.
 - Inline citations (`[n]` markers tied to claims): V1 has only a per-query Sources section at the end.
 - Accurate tokenization: V1 estimates from word count.
 - Persisting map-reduce partials for resume: V1 re-runs the report step.

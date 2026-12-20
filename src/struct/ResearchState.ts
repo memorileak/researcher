@@ -8,7 +8,7 @@ import {QueueItem} from "./QueueItem.js";
 export type ResearchStatus = "running" | "reporting" | "done";
 
 export class ResearchState {
-  version: 3 | undefined;
+  version: 4 | undefined;
   slug: string | undefined;
   config: Config | undefined;
   queue: QueueItem[] | undefined;
@@ -32,7 +32,7 @@ export class ResearchState {
 
   static start(slug: string, queries: string[], config: Config): ResearchState {
     const o = ResearchState.new();
-    o.version = 3;
+    o.version = 4;
     o.slug = slug;
     o.config = config;
     o.queue = queries.map((q) => toRootItem(q));
@@ -52,7 +52,7 @@ export class ResearchState {
     const {version, slug, config, queue, explored, findings} = rec;
     const {pendingReview, status} = rec;
     assert(
-      version === 3,
+      version === 4,
       fmsg("State file from an older version; start a new research", trc),
     );
     assert(isNonEmptyString(slug), fmsg("Invalid slug", trc));
@@ -60,9 +60,13 @@ export class ResearchState {
     assert(isStringArray(explored), fmsg("Invalid explored", trc));
     assert(Array.isArray(findings), fmsg("Invalid findings", trc));
     assert(isStatus(status), fmsg("Invalid status", trc));
+    assert(
+      asRecord(config, fmsg, trc)["breadthFirst"] !== undefined,
+      fmsg("Missing config.breadthFirst", trc),
+    );
 
     const o = ResearchState.new();
-    o.version = 3;
+    o.version = 4;
     o.slug = slug;
     o.config = attemptSync(fmsg("Parse config", trc), () =>
       Config.parse(config),

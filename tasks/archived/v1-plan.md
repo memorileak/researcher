@@ -37,22 +37,26 @@ Parallelizable after T3: T5, T6, T7, T9, T10 are independent of each other.
 See `tasks/todo.md` for the full checklist with acceptance criteria and verification per task.
 
 ### Phase 1: Foundation (T1–T4)
+
 ### Phase 2: I/O libraries and pure helpers (T5–T9)
+
 ### Phase 3: Report logic (T10–T12)
+
 ### Phase 4: Nodes (T13–T18)
+
 ### Phase 5: Flow, entry, end-to-end (T19–T21)
 
 ## Risks and Mitigations
 
-| Risk | Impact | Mitigation |
-|---|---|---|
-| TypeScript 7 (`tsc` native preview) behaves differently with `node:test` types or `nodenext` | Med | T1 proves the toolchain with a trivial passing test before anything else |
-| `pocketflow.ts` is vendored with loose typing (`exec`/`post` take `unknown`); shared-state typing may be awkward | Med | Nodes narrow `prepRes`/`execRes` through struct `parse`; no `as` (spec rule). Prove in T14 (the first node) |
-| `exactOptionalPropertyTypes` + the `new()` pattern with `undefined` fields makes field types verbose | Low | Fields are `T \| undefined` as in AGENTS.md; `parse` returns fully set instances |
-| LLM returns non-JSON or fenced JSON | Med | Parser strips a single ```json fence, then `JSON.parse` in `attemptSync`; otherwise fail loudly (spec criterion 10) |
-| Resume correctness, since `PickQueryNode` mutates memory only | High | T13/T20 tests kill and resume at each persisted boundary |
-| Map-reduce infinite loop or no shrink | Med | The no-shrink check fails loudly (T11 test) |
-| Token estimate too optimistic for non-English text | Low | The 1.5 tokens/word constant is conservative; tunable later |
+| Risk                                                                                                             | Impact | Mitigation                                                                                                          |
+| ---------------------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------- |
+| TypeScript 7 (`tsc` native preview) behaves differently with `node:test` types or `nodenext`                     | Med    | T1 proves the toolchain with a trivial passing test before anything else                                            |
+| `pocketflow.ts` is vendored with loose typing (`exec`/`post` take `unknown`); shared-state typing may be awkward | Med    | Nodes narrow `prepRes`/`execRes` through struct `parse`; no `as` (spec rule). Prove in T14 (the first node)         |
+| `exactOptionalPropertyTypes` + the `new()` pattern with `undefined` fields makes field types verbose             | Low    | Fields are `T \| undefined` as in AGENTS.md; `parse` returns fully set instances                                    |
+| LLM returns non-JSON or fenced JSON                                                                              | Med    | Parser strips a single ```json fence, then `JSON.parse` in `attemptSync`; otherwise fail loudly (spec criterion 10) |
+| Resume correctness, since `PickQueryNode` mutates memory only                                                    | High   | T13/T20 tests kill and resume at each persisted boundary                                                            |
+| Map-reduce infinite loop or no shrink                                                                            | Med    | The no-shrink check fails loudly (T11 test)                                                                         |
+| Token estimate too optimistic for non-English text                                                               | Low    | The 1.5 tokens/word constant is conservative; tunable later                                                         |
 
 ## Open Questions
 

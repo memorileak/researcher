@@ -1,6 +1,6 @@
 # Researcher
 
-A CLI agent that explores research queries breadth-first. Each round it searches Brave, has an LLM summarise the results and suggest sub-queries, and lets you edit that list before continuing. It ends with a Markdown report plus a Sources section.
+A CLI agent that explores research queries depth-first by default (breadth-first with `--breadth-first`). Each round it searches Brave, has an LLM summarise the results and suggest sub-queries, and lets you edit that list before continuing. It ends with a Markdown report plus a Sources section.
 
 ```sh
 pnpm build
@@ -8,11 +8,13 @@ node dist/index.js new --query "How do CRDTs work?" [--query "..."] [--slug my-s
 node dist/index.js resume <slug> [options]
 ```
 
-Per round you edit `data/<slug>/next-queries.txt` (one query per line, `#` lines are comments), then answer at the prompt (case-insensitive):
+Per round the agent shows the current query, the first 100 words of its summary and the recommended queries, and you edit `data/<slug>/next-queries.txt` (one query per line, `#` lines are comments), then answer at the prompt (case-insensitive):
 
 - `done`: use the edited list. An empty list adds nothing and exploration continues with what is queued.
 - `stop`: go no further on this route. The file is ignored and no queries are added for this query; queued queries are still explored.
 - `end`: end the research. The file is ignored, the whole queue is dropped, and the report is written now from the findings so far.
+
+Order: depth-first (default) explores the queries you list for a query before the older queued ones, so one route is followed to its end, then the next. `--breadth-first` (new runs only) explores in FIFO order instead. A run keeps its order on `resume`. There is no depth limit; use `stop` or `end` to cut a route short.
 
 The run also ends when the queue is empty. Ctrl-C at any time and `resume <slug>` to continue.
 
@@ -67,6 +69,7 @@ Per-run settings. Saved in `state.json`; on `resume` the saved values are used u
 | `--max-summary-words <n>`       | 700     | > 0        | Target length of each query's summary (prompt instruction).                                                                                                                                                    |
 | `--max-recommended-queries <n>` | 5       | > 0        | Max sub-queries the LLM suggests per round.                                                                                                                                                                    |
 | `--max-final-report-words <n>`  | 4500    | > 0        | Target length of the final report body. The Sources section is added on top.                                                                                                                                   |
+| `--breadth-first`               | off     |            | `new` only. Explore in FIFO order instead of depth-first. The order is fixed for the run; `resume` rejects the flag.                                                                                           |
 | `--enrich` / `--no-enrich`      | on      |            | Let the LLM add background from its own knowledge. Kept in a separate `background` field, labelled "Background (model knowledge, not sourced):" in the report, never cited, and never passed to child queries. |
 | `--max-background-words <n>`    | 200     | > 0        | Target length of each background (only with enrich).                                                                                                                                                           |
 

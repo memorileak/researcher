@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {Command} from "../struct/Command.js";
+import {Command, USAGE} from "../struct/Command.js";
 import {Config} from "../struct/Config.js";
 import {Env} from "../struct/Env.js";
 import {QueueItem} from "../struct/QueueItem.js";
@@ -12,6 +12,8 @@ import {
   parseReviewFile,
   renderReviewFile,
   reviewMessage,
+  truncateWords,
+  type ReviewView,
   waitForReview,
 } from "./review.js";
 
@@ -274,15 +276,31 @@ test("toFinding assembles a Finding", () => {
 });
 
 // ---- Review file ----
+function view(over: Partial<ReviewView>): ReviewView {
+  return {
+    file: "f",
+    query: "cur",
+    summary: "sum",
+    recommended: [],
+    explored: [],
+    ...over,
+  };
+}
+
 test("renderReviewFile then parseReviewFile returns the recommended list", () => {
-  const text = renderReviewFile(["r1", "r2"], ["e1"]);
-  assert.match(text, /^# The following are the recommended queries/);
+  const text = renderReviewFile(
+    view({recommended: ["r1", "r2"], explored: ["e1"]}),
+  );
+  assert.match(
+    text,
+    /^# Current query: cur\n#\n# Summary:\n# sum\n#\n# The following are the recommended queries/,
+  );
   assert.match(text, /# - e1/);
   assert.deepEqual(parseReviewFile(text), ["r1", "r2"]);
 });
 
 test("renderReviewFile keeps multi-line queries on one comment line", () => {
-  const text = renderReviewFile([], ["a\nb"]);
+  const text = renderReviewFile(view({explored: ["a\nb"]}));
   assert.match(text, /# - a b/);
   assert.deepEqual(parseReviewFile(text), []);
 });
@@ -294,7 +312,9 @@ test("parseReviewFile ignores comments and blanks, trims, honors edits", () => {
 });
 
 test("reviewMessage follows the spec wording", () => {
-  const m = reviewMessage("data/x/next-queries.txt", ["a", "b"]);
+  const m = reviewMessage(
+    view({file: "data/x/next-queries.txt", recommended: ["a", "b"]}),
+  );
   assert.match(m, /1\. a\n2\. b/);
   assert.match(m, /`data\/x\/next-queries.txt`/);
   assert.match(m, /type 'done' here/);
@@ -320,7 +340,7 @@ test("waitForReview loops until a command, case-insensitive and trimmed", async 
 });
 
 test("reviewMessage lists stop and end", () => {
-  const m = reviewMessage("f", []);
+  const m = reviewMessage(view({}));
   assert.match(m, /'stop'/);
   assert.match(m, /'end'/);
 });
@@ -358,4 +378,51 @@ test("Command: --enrich and --no-enrich become an enrich override", () => {
   );
   assert.equal(Config.parse({}).enrich, true);
   assert.throws(() => Config.parse({enrich: "no"}), /enrich/);
+});
+
+test("Command: --breadth-first is an override on new and fails on resume", () => {
+  const base = ["new", "--query", "a"];
+  assert.deepEqual(Command.parse(base).overrides, {});
+  assert.deepEqual(Command.parse([...base, "--breadth-first"]).overrides, {
+    breadthFirst: true,
+  });
+  assert.throws(
+    () => Command.parse(["resume", "s", "--breadth-first"]),
+    /breadth-first/,
+  );
+  assert.match(USAGE, /--breadth-first/);
+});
+
+test("truncateWords keeps 100 words or fewer and cuts longer text", () => {
+  const w = (n: number) => Array.from({length: n}, (_, i) => `w${i}`).join(" ");
+  assert.equal(truncateWords(w(100), 100), w(100));
+  assert.equal(truncateWords(w(101), 100), `${w(100)} …`);
+  assert.equal(truncateWords("a\n\nb c d", 2), "a\n\nb …");
+});
+
+test("reviewMessage shows query and truncated summary in separated sections", () => {
+  const long = Array.from({length: 150}, (_, i) => `w${i}`).join(" ");
+  const m = reviewMessage(
+    view({query: "q1", summary: long, recommended: ["r"]}),
+  );
+  assert.match(m, /^Current query: q1\n\nSummary:\nw0 /);
+  assert.match(m, /w99 …\n\nThe following are the recommended/);
+  assert.doesNotMatch(m, /w100/);
+  assert.match(m, /1\. r\n\nPlease edit/);
+  assert.match(m, /ignored\.\n\nOnce you are done/);
+  assert.match(reviewMessage(view({})), /\(none\)\n\nPlease edit/);
+});
+
+test("renderReviewFile comments out the summary and never leaks it as a query", () => {
+  const summary = "looks like a query\n\n# hash\nanother query";
+  const text = renderReviewFile(
+    view({query: "q\n2", summary, recommended: ["r1"]}),
+  );
+  assert.match(text, /^# Current query: q 2\n#\n# Summary:\n# looks like/);
+  assert.match(
+    text,
+    /# looks like a query\n#\n# # hash\n# another query\n#\n#/,
+  );
+  assert.deepEqual(parseReviewFile(text), ["r1"]);
+  assert.deepEqual(parseReviewFile(renderReviewFile(view({summary}))), []);
 });

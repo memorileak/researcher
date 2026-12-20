@@ -2,6 +2,7 @@ import {assert, attempt, Trace} from "unhappy";
 import {Node} from "../lib/pocketflow.js";
 import {
   needBaseDir,
+  needConfig,
   needExplored,
   needQueue,
   needState,
@@ -26,10 +27,12 @@ export class EnqueueNode extends Node<Shared> {
     const explored = needExplored(state);
     trc.push("parent", item.query);
 
-    for (const query of shared.nextQueries) {
-      queue.push(toQueueItem(query, item.query, finding.summary));
-      explored.add(query);
-    }
+    const added = shared.nextQueries.map((q) =>
+      toQueueItem(q, item.query, finding.summary),
+    );
+    if (needConfig(state).breadthFirst === true) queue.push(...added);
+    else queue.unshift(...added);
+    for (const query of shared.nextQueries) explored.add(query);
     const isStopping = queue.length === 0;
     state.pendingReview = undefined;
     state.status = isStopping ? "reporting" : "running";

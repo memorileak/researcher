@@ -7,6 +7,7 @@ import {
   reviewMessage,
   waitForReview,
   type ReviewCommand,
+  type ReviewView,
 } from "../lib/review.js";
 import {
   needAsk,
@@ -20,44 +21,44 @@ import type {AskFn, Shared} from "../struct/Shared.js";
 
 type Reviewed = {command: ReviewCommand; nextQueries: string[]};
 
-type Prep = {
-  file: string;
-  recommended: string[];
-  explored: string[];
-  ask: AskFn;
-};
+type Prep = {view: ReviewView; ask: AskFn};
 
 export class ReviewQueriesNode extends Node<Shared> {
   async prep(shared: Shared): Promise<Prep> {
     const fmsg = (...m: (string | Trace)[]) =>
       `[ReviewQueriesNode.prep] ${m.join("; ")}`;
     const state = needState(shared);
-    const recommended = state.pendingReview?.finding?.recommendedQueries;
+    const finding = state.pendingReview?.finding;
+    const recommended = finding?.recommendedQueries;
     assert(recommended !== undefined, fmsg("No pending review"));
-    return {
+    assert(finding?.query !== undefined, fmsg("No pending query"));
+    assert(finding.summary !== undefined, fmsg("No pending summary"));
+    const view: ReviewView = {
       file: reviewPath(needBaseDir(shared), needSlug(state)),
+      query: finding.query,
+      summary: finding.summary,
       recommended,
       explored: [...needExplored(state)],
-      ask: needAsk(shared),
     };
+    return {view, ask: needAsk(shared)};
   }
 
   async exec(prep: Prep): Promise<Reviewed> {
     const fmsg = (...m: (string | Trace)[]) =>
       `[ReviewQueriesNode.exec] ${m.join("; ")}`;
     const trc = Trace.new();
-    trc.push("file", prep.file);
+    trc.push("file", prep.view.file);
 
-    const text = renderReviewFile(prep.recommended, prep.explored);
+    const text = renderReviewFile(prep.view);
     await attempt(fmsg("Write review file", trc), () =>
-      writeFileAtomic(prep.file, text),
+      writeFileAtomic(prep.view.file, text),
     );
     const command = await attempt(fmsg("Wait for user", trc), () =>
-      waitForReview(prep.ask, reviewMessage(prep.file, prep.recommended)),
+      waitForReview(prep.ask, reviewMessage(prep.view)),
     );
     if (command !== "done") return {command, nextQueries: []};
     const edited = await attempt(fmsg("Read review file", trc), () =>
-      readFile(prep.file, "utf8"),
+      readFile(prep.view.file, "utf8"),
     );
     return {command, nextQueries: parseReviewFile(edited)};
   }

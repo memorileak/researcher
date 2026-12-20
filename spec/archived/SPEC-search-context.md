@@ -18,11 +18,11 @@ Replace the classic Brave web-search call (title, URL, one short description) wi
 
 `GET https://api.search.brave.com/res/v1/llm/context` with header `X-Subscription-Token` and `Accept: application/json`. Query parameters:
 
-| Param | Value |
-|---|---|
-| `q` | the query (must be 1–600 chars and ≤ 75 words; longer is a clear error before the call) |
-| `maximum_number_of_urls` | `searchTopK` (range 1–50) |
-| `maximum_number_of_tokens` | config `maxContextTokens` (range 1024–32768, default 16384) |
+| Param                      | Value                                                                                   |
+| -------------------------- | --------------------------------------------------------------------------------------- |
+| `q`                        | the query (must be 1–600 chars and ≤ 75 words; longer is a clear error before the call) |
+| `maximum_number_of_urls`   | `searchTopK` (range 1–50)                                                               |
+| `maximum_number_of_tokens` | config `maxContextTokens` (range 1024–32768, default 16384)                             |
 
 `count`, `maximum_number_of_tokens_per_url` and the rest stay unset (the docs say the defaults are tuned). No fallback to the old endpoint, no flag.
 

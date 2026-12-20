@@ -31,18 +31,20 @@ A4, A5 and A6 are independent after A3. B and C are sequential (they share struc
 
 ## Risks and Mitigations
 
-| Risk | Impact | Mitigation |
-|---|---|---|
-| Responses API reply shape differs from the assumption | Med | Verify against provider docs in A4 before coding; test with a realistic fixture |
-| Copilot headers or auth stop working | Med | `LLM_EXTRA_HEADERS` override; risk accepted by the user |
-| Large snippets blow the model context | High | `maxContextTokens` plus the startup budget check (B4) |
-| Many existing tests encode the old `SearchResult`/`Finding` shapes | Med | Update test helpers (`testUtil.ts`) in the first task of each struct change |
-| LLM omits `background` | Low | Strict parse with a clear error (no silent default) |
+| Risk                                                               | Impact | Mitigation                                                                      |
+| ------------------------------------------------------------------ | ------ | ------------------------------------------------------------------------------- |
+| Responses API reply shape differs from the assumption              | Med    | Verify against provider docs in A4 before coding; test with a realistic fixture |
+| Copilot headers or auth stop working                               | Med    | `LLM_EXTRA_HEADERS` override; risk accepted by the user                         |
+| Large snippets blow the model context                              | High   | `maxContextTokens` plus the startup budget check (B4)                           |
+| Many existing tests encode the old `SearchResult`/`Finding` shapes | Med    | Update test helpers (`testUtil.ts`) in the first task of each struct change     |
+| LLM omits `background`                                             | Low    | Strict parse with a clear error (no silent default)                             |
 
 ## Task List
 
 See `tasks/todo.md`.
 
 ### Phase A: Providers (A1–A7), checkpoint A
+
 ### Phase B: Brave LLM Context (B1–B5), checkpoint B
+
 ### Phase C: Enrichment (C1–C5), checkpoint C

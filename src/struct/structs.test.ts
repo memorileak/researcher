@@ -8,6 +8,7 @@ import {SearchResult} from "./SearchResult.js";
 test("Config.new has every field present and undefined", () => {
   const c = Config.new();
   assert.deepEqual(Object.keys(c).sort(), [
+    "breadthFirst",
     "enrich",
     "maxBackgroundWords",
     "maxContextTokens",

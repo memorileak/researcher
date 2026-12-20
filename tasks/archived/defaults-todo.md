@@ -4,7 +4,7 @@
 
 - [x] **R1: Parse review commands** (S)
   - Acceptance: `waitForReview(ask, message)` returns `"done" | "stop" | "end"` (case-insensitive, trimmed); unknown input re-prompts with a message listing the three commands; `reviewMessage` lists them.
-  - Verify: unit tests in `lib/phase2.test.ts` (or review tests): each command, ` STOP `, unknown-then-valid; `pnpm test`.
+  - Verify: unit tests in `lib/phase2.test.ts` (or review tests): each command, `STOP`, unknown-then-valid; `pnpm test`.
   - Files: `src/lib/review.ts`, `src/lib/phase2.test.ts`
 
 - [x] **R2: ReviewQueriesNode returns the command** (S)
@@ -23,6 +23,7 @@
   - Files: `src/flow/researchFlow.test.ts`
 
 ### Checkpoint R
+
 - [x] `pnpm test` and `pnpm build` clean
 - [x] Human tries `stop` and `end` on a real run
 
@@ -39,5 +40,6 @@
   - Files: `src/struct/Command.ts`, `README.md`, `SPEC.md`, `SPEC-*.md`
 
 ### Checkpoint D (final)
+
 - [x] `pnpm test` and `pnpm build` clean
 - [x] Human does a real run with defaults

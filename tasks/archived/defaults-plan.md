@@ -23,12 +23,13 @@ Two independent deltas. (R) `stop`/`end` review commands, a behavior change with
 R1 review.ts: parse commands ─ R2 ReviewQueriesNode+Shared ─ R3 EnqueueNode ─ R4 flow tests + docs
 D1 Config defaults + test fixes ─ D2 USAGE/README/SPEC docs
 ```
+
 R and D are independent; R is built first.
 
 ## Risks and Mitigations
 
-| Risk | Impact | Mitigation |
-|---|---|---|
-| New defaults break tests that assumed 500/16384 | Med | D1 fixes them in the same task, with explicit flags |
-| `end` drops queue, resume restarts exploration | High | R3/R4 test that resume after `end` goes to report with no search call |
-| Min `LLM_CONTEXT_TOKENS` rises to ~35k | Low | Intended; README says how to lower `--max-context-tokens` |
+| Risk                                            | Impact | Mitigation                                                            |
+| ----------------------------------------------- | ------ | --------------------------------------------------------------------- |
+| New defaults break tests that assumed 500/16384 | Med    | D1 fixes them in the same task, with explicit flags                   |
+| `end` drops queue, resume restarts exploration  | High   | R3/R4 test that resume after `end` goes to report with no search call |
+| Min `LLM_CONTEXT_TOKENS` rises to ~35k          | Low    | Intended; README says how to lower `--max-context-tokens`             |

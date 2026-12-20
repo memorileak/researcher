@@ -20,12 +20,12 @@ Let the agent call LLMs other than a plain OpenAI-compatible `/chat/completions`
 - Three **protocol** implementations, one file each: `openaiChat.ts` (`/chat/completions`), `openaiResponses.ts` (`/responses`), `anthropic.ts` (`/messages`).
 - `src/lib/providers/registry.ts`: a typed map of **presets**. A preset = protocol + default base URL + default headers + default API style.
 
-| `LLM_PROVIDER` | Default protocol | Default base URL | Preset headers |
-|---|---|---|---|
-| `openai` (default) | chat | `https://api.openai.com/v1` | `Authorization: Bearer <key>` |
-| `openrouter` | chat | `https://openrouter.ai/api/v1` | `Authorization: Bearer <key>` |
-| `anthropic` | anthropic messages | `https://api.anthropic.com/v1` | `x-api-key: <key>`, `anthropic-version: 2023-06-01` |
-| `ghcp` | chat | `https://api.githubcopilot.com` | `Authorization: Bearer <key>` plus the four Copilot headers below |
+| `LLM_PROVIDER`     | Default protocol   | Default base URL                | Preset headers                                                    |
+| ------------------ | ------------------ | ------------------------------- | ----------------------------------------------------------------- |
+| `openai` (default) | chat               | `https://api.openai.com/v1`     | `Authorization: Bearer <key>`                                     |
+| `openrouter`       | chat               | `https://openrouter.ai/api/v1`  | `Authorization: Bearer <key>`                                     |
+| `anthropic`        | anthropic messages | `https://api.anthropic.com/v1`  | `x-api-key: <key>`, `anthropic-version: 2023-06-01`               |
+| `ghcp`             | chat               | `https://api.githubcopilot.com` | `Authorization: Bearer <key>` plus the four Copilot headers below |
 
 Copilot headers (from the user's working OpenCode config), kept in one constant block:
 
@@ -40,14 +40,14 @@ Risk accepted by the user: these headers mimic the VS Code Copilot client. This 
 
 ### Environment variables (all read at startup, never stored in `state.json`)
 
-| Var | Meaning |
-|---|---|
-| `LLM_PROVIDER` | One of the registry keys. Default `openai`. Unknown value fails in `Env.parse`, listing the valid names. |
-| `LLM_API_STYLE` | Optional `chat` or `responses`. Overrides the preset's default. Needed for e.g. Copilot `mai-code-*` models. `anthropic` rejects `responses`. |
-| `LLM_API_KEY`, `LLM_MODEL`, `LLM_CONTEXT_TOKENS` | Unchanged. |
-| `LLM_BASE_URL` | Optional override of the preset's base URL (trailing slashes trimmed). The old `https://api.openai.com/v1` default moves into the `openai` preset. |
-| `LLM_MAX_OUTPUT_TOKENS` | Optional positive integer. Sent as `max_tokens` (anthropic, required by that API; default 16384 when unset) and as the output cap for other protocols only when set. |
-| `LLM_EXTRA_HEADERS` | Optional JSON object of string values. Merged over the preset headers (case-insensitive name match), so Copilot versions can be updated without a rebuild. Malformed JSON or non-string values fail in `Env.parse`. |
+| Var                                              | Meaning                                                                                                                                                                                                             |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LLM_PROVIDER`                                   | One of the registry keys. Default `openai`. Unknown value fails in `Env.parse`, listing the valid names.                                                                                                            |
+| `LLM_API_STYLE`                                  | Optional `chat` or `responses`. Overrides the preset's default. Needed for e.g. Copilot `mai-code-*` models. `anthropic` rejects `responses`.                                                                       |
+| `LLM_API_KEY`, `LLM_MODEL`, `LLM_CONTEXT_TOKENS` | Unchanged.                                                                                                                                                                                                          |
+| `LLM_BASE_URL`                                   | Optional override of the preset's base URL (trailing slashes trimmed). The old `https://api.openai.com/v1` default moves into the `openai` preset.                                                                  |
+| `LLM_MAX_OUTPUT_TOKENS`                          | Optional positive integer. Sent as `max_tokens` (anthropic, required by that API; default 16384 when unset) and as the output cap for other protocols only when set.                                                |
+| `LLM_EXTRA_HEADERS`                              | Optional JSON object of string values. Merged over the preset headers (case-insensitive name match), so Copilot versions can be updated without a rebuild. Malformed JSON or non-string values fail in `Env.parse`. |
 
 ### Protocol details
 

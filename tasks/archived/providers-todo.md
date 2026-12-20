@@ -27,6 +27,7 @@ Verify command for every task unless stated: `pnpm test` (builds, then runs all 
   - Files: `src/flow/researchFlow.test.ts`, `src/index.ts` help text, `SPEC.md`
 
 ### Checkpoint A
+
 - [ ] `pnpm test` green; manual: one real call each on `openai`-compatible and `ghcp` (and `anthropic` if a key is available); review with human.
 
 ## Phase B: Brave LLM Context
@@ -48,6 +49,7 @@ Verify command for every task unless stated: `pnpm test` (builds, then runs all 
   - Files: `researchFlow.test.ts`, `testUtil.ts`, `SPEC.md`
 
 ### Checkpoint B
+
 - [ ] `pnpm test` green; manual: a real search with your Brave key, inspect snippets in `state.json`; review with human.
 
 ## Phase C: Enrichment
@@ -69,4 +71,5 @@ Verify command for every task unless stated: `pnpm test` (builds, then runs all 
   - Files: `researchFlow.test.ts`, `SPEC.md`, `SPEC-*.md`
 
 ### Checkpoint C (final)
+
 - [ ] `pnpm test` and `pnpm build` pass; manual run with real keys, default (enrich on) and `--no-enrich`; review with human.

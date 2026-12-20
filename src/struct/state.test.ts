@@ -96,3 +96,27 @@ test("ResearchState.parse restores pendingReview", () => {
     /pendingReview/,
   );
 });
+
+test("Config.parse defaults breadthFirst to false and checks the type", () => {
+  assert.equal(Config.defaults().breadthFirst, false);
+  assert.equal(Config.parse({breadthFirst: true}).breadthFirst, true);
+  assert.throws(() => Config.parse({breadthFirst: "yes"}), /breadthFirst/);
+});
+
+test("ResearchState is version 4 and rejects version 3", () => {
+  const s = ResearchState.start("s", ["a"], Config.defaults());
+  assert.equal(s.version, 4);
+  const raw = JSON.parse(JSON.stringify(s));
+  assert.throws(
+    () => ResearchState.parse({...raw, version: 3}),
+    /older version/,
+  );
+});
+
+test("ResearchState.parse requires config.breadthFirst", () => {
+  const raw = JSON.parse(
+    JSON.stringify(ResearchState.start("s", ["a"], Config.defaults())),
+  );
+  delete raw.config.breadthFirst;
+  assert.throws(() => ResearchState.parse(raw), /breadthFirst/);
+});
