@@ -7,8 +7,8 @@ import {
   stubFetch,
   summaryReply,
   withTmp,
-} from "../nodes/testUtil.js";
-import type {Stub} from "../nodes/testUtil.js";
+} from "../node/testUtil.js";
+import type {Stub} from "../node/testUtil.js";
 import {loadState, reportPath, reviewPath, saveState} from "../lib/store.js";
 import {Command} from "../struct/Command.js";
 import {Finding} from "../struct/Finding.js";

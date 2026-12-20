@@ -1,14 +1,14 @@
 import {Flow} from "../lib/pocketflow.js";
 import type {Command} from "../struct/Command.js";
 import type {Shared} from "../struct/Shared.js";
-import {EndNode} from "../nodes/EndNode.js";
-import {EnqueueNode} from "../nodes/EnqueueNode.js";
-import {InitNode} from "../nodes/InitNode.js";
-import {PickQueryNode} from "../nodes/PickQueryNode.js";
-import {ReportNode} from "../nodes/ReportNode.js";
-import {ReviewQueriesNode} from "../nodes/ReviewQueriesNode.js";
-import {SearchNode} from "../nodes/SearchNode.js";
-import {SummarizeNode} from "../nodes/SummarizeNode.js";
+import {EndNode} from "../node/EndNode.js";
+import {EnqueueNode} from "../node/EnqueueNode.js";
+import {InitNode} from "../node/InitNode.js";
+import {PickQueryNode} from "../node/PickQueryNode.js";
+import {ReportNode} from "../node/ReportNode.js";
+import {ReviewQueriesNode} from "../node/ReviewQueriesNode.js";
+import {SearchNode} from "../node/SearchNode.js";
+import {SummarizeNode} from "../node/SummarizeNode.js";
 
 export function buildResearchFlow(command: Command): Flow<Shared> {
   const init = new InitNode(command);
