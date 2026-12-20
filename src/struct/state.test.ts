@@ -63,7 +63,7 @@ test("ResearchState.parse rejects unknown version and bad status", () => {
   const raw = JSON.parse(
     JSON.stringify(ResearchState.start("s", ["a"], Config.defaults())),
   );
-  assert.throws(() => ResearchState.parse({...raw, version: 2}), /version/);
+  assert.throws(() => ResearchState.parse({...raw, version: 1}), /older version/);
   assert.throws(() => ResearchState.parse({...raw, status: "x"}), /status/);
   assert.throws(
     () => ResearchState.parse({...raw, queue: [{query: ""}]}),

@@ -97,7 +97,7 @@ test("ghcp: four Copilot headers plus bearer; responses style posts /responses",
   assert.equal(s?.headers["Authorization"], "Bearer sekret");
   assert.equal(s?.headers["User-Agent"], "GithubCopilot/1.388.0");
   assert.equal(s?.headers["Editor-Plugin-Version"], "copilot/1.388.0");
-  assert.equal(s?.headers["Editor-Version"], "vscode/1.143.1");
+  assert.equal(s?.headers["Editor-Version"], "vscode/1.151.1");
   assert.equal(s?.headers["Copilot-Integration-Id"], "vscode-chat");
   assert.deepEqual(s?.body["input"], msgs);
 });

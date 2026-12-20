@@ -8,7 +8,7 @@ import {QueueItem} from "./QueueItem.js";
 export type ResearchStatus = "running" | "reporting" | "done";
 
 export class ResearchState {
-  version: 1 | undefined;
+  version: 2 | undefined;
   slug: string | undefined;
   config: Config | undefined;
   queue: QueueItem[] | undefined;
@@ -32,7 +32,7 @@ export class ResearchState {
 
   static start(slug: string, queries: string[], config: Config): ResearchState {
     const o = ResearchState.new();
-    o.version = 1;
+    o.version = 2;
     o.slug = slug;
     o.config = config;
     o.queue = queries.map((q) => toRootItem(q));
@@ -51,7 +51,10 @@ export class ResearchState {
 
     const {version, slug, config, queue, explored, findings} = rec;
     const {pendingReview, status} = rec;
-    assert(version === 1, fmsg("Unsupported version", trc));
+    assert(
+      version === 2,
+      fmsg("State file from an older version; start a new research", trc),
+    );
     assert(isNonEmptyString(slug), fmsg("Invalid slug", trc));
     assert(Array.isArray(queue), fmsg("Invalid queue", trc));
     assert(isStringArray(explored), fmsg("Invalid explored", trc));
@@ -59,7 +62,7 @@ export class ResearchState {
     assert(isStatus(status), fmsg("Invalid status", trc));
 
     const o = ResearchState.new();
-    o.version = 1;
+    o.version = 2;
     o.slug = slug;
     o.config = attemptSync(fmsg("Parse config", trc), () =>
       Config.parse(config),

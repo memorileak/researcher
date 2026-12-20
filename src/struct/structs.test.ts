@@ -8,6 +8,7 @@ import {SearchResult} from "./SearchResult.js";
 test("Config.new has every field present and undefined", () => {
   const c = Config.new();
   assert.deepEqual(Object.keys(c).sort(), [
+    "maxContextTokens",
     "maxFinalReportWords",
     "maxRecommendedQueries",
     "maxSummaryWords",
@@ -61,11 +62,15 @@ test("QueueItem.parse rejects blank query and missing parents", () => {
   );
 });
 
-test("SearchResult.parse defaults description and rejects bad url", () => {
-  const r = SearchResult.parse({title: "t", url: "https://x"});
-  assert.equal(r.description, "");
-  assert.throws(() => SearchResult.parse({title: "t", url: ""}), /Invalid url/);
-  assert.throws(() => SearchResult.parse({url: "u"}), /Invalid title/);
+test("SearchResult.parse keeps snippets and rejects bad url or snippets", () => {
+  const r = SearchResult.parse({title: "t", url: "https://x", snippets: ["a"]});
+  assert.deepEqual(r.snippets, ["a"]);
+  assert.throws(
+    () => SearchResult.parse({title: "t", url: "https://x"}),
+    /Invalid snippets/,
+  );
+  assert.throws(() => SearchResult.parse({title: "t", url: "", snippets: []}), /Invalid url/);
+  assert.throws(() => SearchResult.parse({url: "u", snippets: []}), /Invalid title/);
 });
 
 test("Finding.parse parses nested results and reports the index on error", () => {
@@ -73,7 +78,7 @@ test("Finding.parse parses nested results and reports the index on error", () =>
     query: "q",
     parentQuery: "",
     summary: "s",
-    results: [{title: "t", url: "https://x", description: "d"}],
+    results: [{title: "t", url: "https://x", snippets: ["d"]}],
     recommendedQueries: ["a", "b"],
   };
   const f = Finding.parse(good);
@@ -87,4 +92,13 @@ test("Finding.parse parses nested results and reports the index on error", () =>
     /recommendedQueries/,
   );
   assert.throws(() => Finding.parse({...good, summary: 1}), /Invalid summary/);
+});
+
+test("Config.parse enforces searchTopK and maxContextTokens ranges", () => {
+  assert.equal(Config.parse({}).maxContextTokens, 16384);
+  assert.equal(Config.parse({searchTopK: 50}).searchTopK, 50);
+  assert.throws(() => Config.parse({searchTopK: 51}), /searchTopK/);
+  assert.throws(() => Config.parse({searchTopK: 0}), /searchTopK/);
+  assert.throws(() => Config.parse({maxContextTokens: 1023}), /maxContextTokens/);
+  assert.throws(() => Config.parse({maxContextTokens: 32769}), /maxContextTokens/);
 });

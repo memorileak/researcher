@@ -3,6 +3,7 @@ import {asRecord, isPositiveInt} from "../lib/parse.js";
 
 export class Config {
   searchTopK: number | undefined;
+  maxContextTokens: number | undefined;
   maxSummaryWords: number | undefined;
   maxRecommendedQueries: number | undefined;
   maxFinalReportWords: number | undefined;
@@ -10,6 +11,7 @@ export class Config {
   static new(): Config {
     const o = new Config();
     o.searchTopK = undefined;
+    o.maxContextTokens = undefined;
     o.maxSummaryWords = undefined;
     o.maxRecommendedQueries = undefined;
     o.maxFinalReportWords = undefined;
@@ -27,7 +29,14 @@ export class Config {
     const rec = asRecord(raw, fmsg, trc);
 
     const o = Config.new();
-    o.searchTopK = positiveOrDefault(rec["searchTopK"], 10, "searchTopK");
+    o.searchTopK = positiveOrDefault(rec["searchTopK"], 10, "searchTopK", 1, 50);
+    o.maxContextTokens = positiveOrDefault(
+      rec["maxContextTokens"],
+      16384,
+      "maxContextTokens",
+      1024,
+      32768,
+    );
     o.maxSummaryWords = positiveOrDefault(
       rec["maxSummaryWords"],
       500,
@@ -47,12 +56,22 @@ export class Config {
   }
 }
 
-function positiveOrDefault(v: unknown, dflt: number, name: string): number {
+function positiveOrDefault(
+  v: unknown,
+  dflt: number,
+  name: string,
+  min = 1,
+  max = Number.MAX_SAFE_INTEGER,
+): number {
   const fmsg = (...m: (string | Trace)[]) => `[Config.parse] ${m.join("; ")}`;
   if (v === undefined) return dflt;
   assert(
     isPositiveInt(v),
     fmsg("Must be a positive integer", `${name}=${JSON.stringify(v)}`),
+  );
+  assert(
+    v >= min && v <= max,
+    fmsg(`Must be between ${min} and ${max}`, `${name}=${v}`),
   );
   return v;
 }

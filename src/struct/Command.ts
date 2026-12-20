@@ -7,13 +7,15 @@ export const USAGE = `Usage:
   researcher resume <slug> [options]
 
 Options:
-  --search-top-k <n>             (default 10)
+  --search-top-k <n>             (default 10, 1-50)
+  --max-context-tokens <n>       (default 16384, 1024-32768)
   --max-summary-words <n>        (default 500)
   --max-recommended-queries <n>  (default 5)
   --max-final-report-words <n>   (default 5000)`;
 
 const FLAG_TO_CONFIG_KEY: Record<string, string> = {
   "search-top-k": "searchTopK",
+  "max-context-tokens": "maxContextTokens",
   "max-summary-words": "maxSummaryWords",
   "max-recommended-queries": "maxRecommendedQueries",
   "max-final-report-words": "maxFinalReportWords",
@@ -23,6 +25,7 @@ const OPTIONS = {
   "query": {type: "string", multiple: true},
   "slug": {type: "string"},
   "search-top-k": {type: "string"},
+  "max-context-tokens": {type: "string"},
   "max-summary-words": {type: "string"},
   "max-recommended-queries": {type: "string"},
   "max-final-report-words": {type: "string"},

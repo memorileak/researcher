@@ -1,6 +1,6 @@
 # Spec Delta: Brave LLM Context search
 
-Status: proposed
+Status: implemented
 
 Original spec: `SPEC.md` (V1). Depends on nothing in `SPEC-providers.md`, but is built after it. Written against the Brave docs read on 2026-12-19 (`/res/v1/llm/context`).
 

@@ -78,50 +78,80 @@ test("Command: non-numeric param becomes a Config error", () => {
 });
 
 // ---- Brave ----
-test("braveSearch builds the request and maps results", async () => {
+const limits = {topK: 2, maxContextTokens: 2048};
+
+test("braveSearch builds the LLM Context request and maps results", async () => {
   let seen: {url: string; token: string | null} | undefined;
   const fetchFn: typeof fetch = async (input, init) => {
     const headers = new Headers(init?.headers);
     seen = {url: String(input), token: headers.get("X-Subscription-Token")};
     return json({
-      web: {
-        results: [
-          {title: "t1", url: "https://a", description: "d1"},
-          {title: "t2", url: "https://b", description: "d2"},
-          {title: "t3", url: "https://c", description: "d3"},
+      grounding: {
+        generic: [
+          {title: "t1", url: "https://a", snippets: ["s1", "s2"]},
+          {title: "t2", url: "https://b", snippets: ["s3"]},
         ],
+        poi: null,
+        map: [],
       },
+      sources: {},
     });
   };
-  const out = await braveSearch(env, "hello world", 2, fetchFn);
+  const out = await braveSearch(env, "hello world", limits, fetchFn);
   assert.equal(out.length, 2);
-  assert.equal(out[0]?.url, "https://a");
-  assert.match(seen?.url ?? "", /q=hello\+world/);
-  assert.match(seen?.url ?? "", /count=2/);
+  assert.deepEqual(out[0]?.snippets, ["s1", "s2"]);
+  const u = new URL(seen?.url ?? "");
+  assert.equal(u.pathname, "/res/v1/llm/context");
+  assert.deepEqual([...u.searchParams.keys()].sort(), [
+    "maximum_number_of_tokens",
+    "maximum_number_of_urls",
+    "q",
+  ]);
+  assert.equal(u.searchParams.get("q"), "hello world");
+  assert.equal(u.searchParams.get("maximum_number_of_urls"), "2");
+  assert.equal(u.searchParams.get("maximum_number_of_tokens"), "2048");
   assert.equal(seen?.token, "brave-secret");
 });
 
-test("braveSearch caps count at 20 and returns [] without web", async () => {
-  let url = "";
-  const fetchFn: typeof fetch = async (input) => {
-    url = String(input);
-    return json({});
+test("braveSearch returns [] for an empty generic list on 200", async () => {
+  const fetchFn: typeof fetch = async () => json({grounding: {generic: []}});
+  assert.deepEqual(await braveSearch(env, "q", limits, fetchFn), []);
+});
+
+test("braveSearch rejects over-long queries before calling", async () => {
+  const never: typeof fetch = async () => {
+    throw new Error("called");
   };
-  assert.deepEqual(await braveSearch(env, "q", 50, fetchFn), []);
-  assert.match(url, /count=20/);
+  await assert.rejects(
+    () => braveSearch(env, "x".repeat(601), limits, never),
+    /too long/,
+  );
+  await assert.rejects(
+    () => braveSearch(env, "w ".repeat(76), limits, never),
+    /too many words/,
+  );
 });
 
 test("braveSearch fails on HTTP errors and malformed bodies, without the key", async () => {
-  const http500: typeof fetch = async () => json({}, 500);
+  for (const status of [422, 429, 500]) {
+    const f: typeof fetch = async () => json({error: "nope"}, status);
+    await assert.rejects(
+      () => braveSearch(env, "q", limits, f),
+      (e: Error) =>
+        e.message.includes(`HTTP ${status}`) &&
+        e.message.includes("nope") &&
+        !/brave-secret/.test(e.message),
+    );
+  }
+  const noGrounding: typeof fetch = async () => json({});
   await assert.rejects(
-    () => braveSearch(env, "q", 5, http500),
-    (e: Error) => /HTTP 500/.test(e.message) && !/brave-secret/.test(e.message),
+    () => braveSearch(env, "q", limits, noGrounding),
+    /Parse response/,
   );
-  const bad: typeof fetch = async () => json({web: {results: "x"}});
-  await assert.rejects(() => braveSearch(env, "q", 5, bad), /Parse response/);
-  const badItem: typeof fetch = async () => json({web: {results: [{}]}});
+  const badItem: typeof fetch = async () =>
+    json({grounding: {generic: [{}]}});
   await assert.rejects(
-    () => braveSearch(env, "q", 5, badItem),
+    () => braveSearch(env, "q", limits, badItem),
     /Parse response/,
   );
 });
@@ -166,7 +196,7 @@ function item(parentQuery: string, parentSummary: string): QueueItem {
   return QueueItem.parse({query: "cur", parentQuery, parentSummary});
 }
 const results = [
-  SearchResult.parse({title: "T1", url: "https://u1", description: "D1"}),
+  SearchResult.parse({title: "T1", url: "https://u1", snippets: ["D1"]}),
 ];
 
 test("buildSummaryPrompt: first query omits the parent section", () => {

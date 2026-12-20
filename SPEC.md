@@ -42,11 +42,11 @@ Every structure is a class with public fields, `static new()` (all fields explic
 ```ts
 class Config        { searchTopK; maxSummaryWords; maxRecommendedQueries; maxFinalReportWords }
 class QueueItem     { query: string; parentQuery: string; parentSummary: string }
-class SearchResult  { title: string; url: string; description: string }
+class SearchResult  { title: string; url: string; snippets: string[] }
 class Finding       { query; parentQuery; summary; results: SearchResult[]; recommendedQueries: string[] }
 class PendingReview { item: QueueItem; finding: Finding }   // set after summarize, cleared after enqueue
-class ResearchState {                                         // serialized to state.json (version: 1)
-  version: 1; slug: string; config: Config;
+class ResearchState {                                         // serialized to state.json (version: 2)
+  version: 2; slug: string; config: Config;
   queue: QueueItem[]; explored: string[];                     // explored kept as array in JSON, Set in memory
   findings: Finding[]; pendingReview: PendingReview | undefined;
   status: "running" | "reporting" | "done";
@@ -70,7 +70,7 @@ Resume points:
 - First query (empty parent): omit the parent section instead of printing empty placeholders.
 - Otherwise include the parent query and parent summary.
 - Include the full explored list with an instruction not to recommend duplicates.
-- Include the numbered search results (title, URL, description).
+- Include the numbered search results (title, URL, snippets).
 - Word limits are enforced by the prompt only. No truncation, no re-prompt.
 
 ### Report generation (`ReportNode`)
@@ -111,7 +111,7 @@ The file is pre-filled with recommended queries as plain lines, so deleting or e
 - TypeScript (`typescript` ^7), Node.js ESM (`"type": "module"`, `module: nodenext`), pnpm.
 - PocketFlow TS: the vendored `src/lib/pocketflow.ts`.
 - `unhappy` for all error handling.
-- Brave Search API (`GET https://api.search.brave.com/res/v1/web/search?q=&count=`, header `X-Subscription-Token`) via native `fetch`.
+- Brave Search API (`GET https://api.search.brave.com/res/v1/llm/context?q=&maximum_number_of_urls=&maximum_number_of_tokens=`, header `X-Subscription-Token`) via native `fetch`.
 - LLM: OpenAI-compatible `POST {baseUrl}/chat/completions` via native `fetch`.
 - User input: `node:readline/promises`.
 - New dependencies: only `@types/node` (dev). No SDKs, no test framework.
@@ -207,7 +207,7 @@ Conventions: files `camelCase.ts` (nodes and classes `PascalCase.ts`), classes `
 ## Out of Scope (Deferred)
 
 - Parallel or concurrent query exploration: the flow is sequential, which keeps human review simple.
-- Fetching and reading full page content: V1 uses only Brave title, URL and description.
+- Fetching and reading full page content: uses only the Brave LLM Context snippets.
 - Other search providers or non-OpenAI LLM APIs: one provider each for V1.
 - Auto-retry and backoff on API errors: V1 fails loudly and resume is the retry.
 - Hard enforcement of word limits (truncation or re-prompt): V1 prompt-only.

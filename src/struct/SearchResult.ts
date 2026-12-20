@@ -1,16 +1,16 @@
 import {assert, Trace} from "unhappy";
-import {asRecord, isNonEmptyString} from "../lib/parse.js";
+import {asRecord, isNonEmptyString, isStringArray} from "../lib/parse.js";
 
 export class SearchResult {
   title: string | undefined;
   url: string | undefined;
-  description: string | undefined;
+  snippets: string[] | undefined;
 
   static new(): SearchResult {
     const o = new SearchResult();
     o.title = undefined;
     o.url = undefined;
-    o.description = undefined;
+    o.snippets = undefined;
     return o;
   }
 
@@ -21,18 +21,15 @@ export class SearchResult {
     trc.push("raw", raw);
     const rec = asRecord(raw, fmsg, trc);
 
-    const {title, url, description} = rec;
+    const {title, url, snippets} = rec;
     assert(typeof title === "string", fmsg("Invalid title", trc));
     assert(isNonEmptyString(url), fmsg("Invalid url", trc));
-    assert(
-      description === undefined || typeof description === "string",
-      fmsg("Invalid description", trc),
-    );
+    assert(isStringArray(snippets), fmsg("Invalid snippets", trc));
 
     const o = SearchResult.new();
     o.title = title;
     o.url = url;
-    o.description = description ?? "";
+    o.snippets = snippets;
     return o;
   }
 }

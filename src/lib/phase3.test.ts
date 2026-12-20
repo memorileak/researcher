@@ -158,7 +158,7 @@ function finding(query: string, urls: [string, string][]): Finding {
     query,
     parentQuery: "",
     summary: "s",
-    results: urls.map(([title, url]) => ({title, url, description: ""})),
+    results: urls.map(([title, url]) => ({title, url, snippets: []})),
     recommendedQueries: [],
   });
 }

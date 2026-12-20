@@ -81,10 +81,12 @@ function parentSection(item: QueueItem): string {
 function renderResults(results: SearchResult[]): string {
   if (results.length === 0) return "(no results)";
   return results
-    .map(
-      (r, i) => `${i + 1}. ${r.title}\n   URL: ${r.url}\n   ${r.description}`,
-    )
-    .join("\n");
+    .map((r, i) => `${i + 1}. ${r.title}\n   URL: ${r.url}${renderSnippets(r)}`)
+    .join("\n\n");
+}
+
+function renderSnippets(r: SearchResult): string {
+  return (r.snippets ?? []).map((s) => `\n   ---\n${s}`).join("");
 }
 
 function renderExplored(explored: string[]): string {

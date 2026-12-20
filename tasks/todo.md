@@ -31,19 +31,19 @@ Verify command for every task unless stated: `pnpm test` (builds, then runs all 
 
 ## Phase B: Brave LLM Context
 
-- [ ] **B1: Config.** Add `maxContextTokens` (default 16384, 1024–32768, flag `--max-context-tokens`); `searchTopK` range 1–50. Add flag to `Command` and USAGE.
+- [x] **B1: Config.** Add `maxContextTokens` (default 16384, 1024–32768, flag `--max-context-tokens`); `searchTopK` range 1–50. Add flag to `Command` and USAGE.
   - Acceptance: S criterion 4 (config part); overrides work on resume.
   - Files: `Config.ts`, `Command.ts`, tests
-- [ ] **B2: SearchResult + state v2.** `SearchResult {title, url, snippets: string[]}` (drop `description`); `ResearchState.version` 2; old files rejected with "state file from an older version; start a new research". Update `testUtil.ts` and fixtures.
+- [x] **B2: SearchResult + state v2.** `SearchResult {title, url, snippets: string[]}` (drop `description`); `ResearchState.version` 2; old files rejected with "state file from an older version; start a new research". Update `testUtil.ts` and fixtures.
   - Acceptance: S criteria 6, 7; all existing tests compile and pass.
   - Files: `SearchResult.ts`, `ResearchState.ts`, `Finding.ts`, `testUtil.ts`, tests
-- [ ] **B3: brave.ts.** Call `/res/v1/llm/context` with `q`, `maximum_number_of_urls`, `maximum_number_of_tokens`. Parse `grounding.generic`; ignore `poi`/`map`. Query over 600 chars or 75 words fails before the call. 422/429/5xx errors are clear; empty generic on 200 gives `[]`.
+- [x] **B3: brave.ts.** Call `/res/v1/llm/context` with `q`, `maximum_number_of_urls`, `maximum_number_of_tokens`. Parse `grounding.generic`; ignore `poi`/`map`. Query over 600 chars or 75 words fails before the call. 422/429/5xx errors are clear; empty generic on 200 gives `[]`.
   - Acceptance: S criteria 1, 3, 4.
   - Files: `src/lib/brave.ts`, `SearchNode.ts`, tests
-- [ ] **B4: Prompt and budget.** `renderResults` prints title, URL and snippets. `InitNode` budget check covers `maxContextTokens` + summary tokens + overhead vs `LLM_CONTEXT_TOKENS`, on new and resume.
+- [x] **B4: Prompt and budget.** `renderResults` prints title, URL and snippets. `InitNode` budget check covers `maxContextTokens` + summary tokens + overhead vs `LLM_CONTEXT_TOKENS`, on new and resume.
   - Acceptance: S criteria 2, 5.
   - Files: `prompt.ts`, `tokens.ts`, `InitNode.ts`, tests
-- [ ] **B5: Integration.** Update flow tests for the new response shape; check snippets persist in `state.json` and in `pendingReview` resume; Sources unchanged.
+- [x] **B5: Integration.** Update flow tests for the new response shape; check snippets persist in `state.json` and in `pendingReview` resume; Sources unchanged.
   - Acceptance: S criteria 6, 8, 9.
   - Files: `researchFlow.test.ts`, `testUtil.ts`, `SPEC.md`
 

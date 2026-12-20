@@ -6,7 +6,13 @@ import type {Env} from "../struct/Env.js";
 import type {SearchResult} from "../struct/SearchResult.js";
 import type {FetchFn, Shared} from "../struct/Shared.js";
 
-type Prep = {env: Env; query: string; topK: number; fetchFn: FetchFn};
+type Prep = {
+  env: Env;
+  query: string;
+  topK: number;
+  maxContextTokens: number;
+  fetchFn: FetchFn;
+};
 
 export class SearchNode extends Node<Shared> {
   async prep(shared: Shared): Promise<Prep> {
@@ -15,7 +21,9 @@ export class SearchNode extends Node<Shared> {
     assert(shared.current?.query !== undefined, fmsg("No current query"));
     const config = needConfig(needState(shared));
     assert(config.searchTopK !== undefined, fmsg("No searchTopK"));
+    assert(config.maxContextTokens !== undefined, fmsg("No maxContextTokens"));
     return {
+      maxContextTokens: config.maxContextTokens,
       env: needEnv(shared),
       query: shared.current.query,
       topK: config.searchTopK,
@@ -29,7 +37,12 @@ export class SearchNode extends Node<Shared> {
     const trc = Trace.new();
     trc.push("query", prep.query);
     return attempt(fmsg("Brave search", trc), () =>
-      braveSearch(prep.env, prep.query, prep.topK, prep.fetchFn),
+      braveSearch(
+        prep.env,
+        prep.query,
+        {topK: prep.topK, maxContextTokens: prep.maxContextTokens},
+        prep.fetchFn,
+      ),
     );
   }
 

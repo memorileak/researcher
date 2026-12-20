@@ -14,7 +14,7 @@ import {
   needQueue,
   needSlug,
 } from "../lib/shared.js";
-import {inputBudget} from "../lib/tokens.js";
+import {assertSearchFits, inputBudget} from "../lib/tokens.js";
 import type {Env} from "../struct/Env.js";
 import {Node} from "../lib/pocketflow.js";
 import type {Command} from "../struct/Command.js";
@@ -108,4 +108,11 @@ function assertBudget(env: Env, config: Config): void {
   assert(env.llmContextTokens !== undefined, fmsg("No context tokens"));
   assert(config.maxFinalReportWords !== undefined, fmsg("No report words"));
   inputBudget(env.llmContextTokens, config.maxFinalReportWords);
+  assert(config.maxContextTokens !== undefined, fmsg("No maxContextTokens"));
+  assert(config.maxSummaryWords !== undefined, fmsg("No summary words"));
+  assertSearchFits(
+    env.llmContextTokens,
+    config.maxContextTokens,
+    config.maxSummaryWords,
+  );
 }

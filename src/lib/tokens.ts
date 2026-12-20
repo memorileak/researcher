@@ -31,3 +31,20 @@ export function inputBudget(
   assert(budget > 0, fmsg("LLM_CONTEXT_TOKENS too small for the report", trc));
   return budget;
 }
+
+export function assertSearchFits(
+  contextTokens: number,
+  maxContextTokens: number,
+  maxSummaryWords: number,
+): void {
+  const fmsg = (...m: (string | Trace)[]) =>
+    `[assertSearchFits] ${m.join("; ")}`;
+  const trc = Trace.new();
+  const needed =
+    maxContextTokens + wordsToTokens(maxSummaryWords) + PROMPT_OVERHEAD_TOKENS;
+  trc.pushEntries({contextTokens, maxContextTokens, maxSummaryWords, needed});
+  assert(
+    needed <= contextTokens,
+    fmsg("LLM_CONTEXT_TOKENS too small for the search context", trc),
+  );
+}

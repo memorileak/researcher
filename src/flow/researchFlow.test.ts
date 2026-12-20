@@ -199,7 +199,7 @@ test("flow: resume from a saved pendingReview skips search and LLM summary", asy
       query: "a",
       parentQuery: "",
       summary: "saved summary",
-      results: [{title: "T", url: "https://u", description: ""}],
+      results: [{title: "T", url: "https://u", snippets: []}],
       recommendedQueries: ["x"],
     });
     state.findings = [p.finding];
@@ -259,19 +259,14 @@ test("flow: a large set of summaries goes through map-reduce", async () => {
       if (p.includes("condensing")) return "short";
       if (p.includes("Current query:")) {
         const q = /Current query: (.+)/.exec(p)?.[1];
-        return summaryReply(LONG, q === "a" ? ["x", "y", "z"] : []);
+        return summaryReply(LONG, q === "a" ? ["x", "y", "z", "w", "v"] : []);
       }
       return "FINAL";
     });
     const ask = scriptedAsk(dir, "s", async () => {});
-    // budget = 1285 - 15 - 1000 = 270 tokens; each summary ~ 225 tokens
-    await run(
-      dir,
-      ["new", "--query", "a", "--slug", "s", "--max-final-report-words", "10"],
-      stub,
-      ask,
-      1285,
-    );
+    // report budget = 2200 - 15 - 1000 = 1185 tokens; 6 summaries ~ 225 tokens each
+    const flags = ["--max-final-report-words", "10", "--max-summary-words", "100", "--max-context-tokens", "1024"];
+    await run(dir, ["new", "--query", "a", "--slug", "s", ...flags], stub, ask, 2200);
     const maps = stub.llmPrompts.filter((p) => p.includes("condensing"));
     assert.ok(maps.length >= 2, `maps=${maps.length}`);
     assert.match(await readFile(reportPath(dir, "s"), "utf8"), /^FINAL/);
@@ -291,6 +286,29 @@ test("flow: a context too small for the report fails at startup", async () => {
           500,
         ),
       /too small/,
+    );
+    assert.equal(stub.braveQueries.length, 0);
+    await assert.rejects(() => loadState(dir, "s"), /Read state file/);
+  });
+});
+
+test("flow: snippets reach the prompt and persist in state.json", async () => {
+  await withTmp(async (dir) => {
+    const stub = stubFetch(llm);
+    await run(dir, ["new", "--query", "a", "--slug", "s"], stub, scriptedAsk(dir, "s", async () => {}));
+    const summarizePrompt = stub.llmPrompts.find((p) => p.includes("Current query: a"));
+    assert.match(summarizePrompt ?? "", /snippet for a/);
+    const saved = await loadState(dir, "s");
+    assert.deepEqual(saved.findings?.[0]?.results?.[0]?.snippets, ["snippet for a"]);
+  });
+});
+
+test("flow: a context too small for the search context fails at startup", async () => {
+  await withTmp(async (dir) => {
+    const stub = stubFetch(llm);
+    await assert.rejects(
+      () => run(dir, ["new", "--query", "a", "--slug", "s", "--max-final-report-words", "10"], stub, async () => "done", 5000),
+      /too small for the search context/,
     );
     assert.equal(stub.braveQueries.length, 0);
     await assert.rejects(() => loadState(dir, "s"), /Read state file/);

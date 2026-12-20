@@ -41,9 +41,13 @@ export function stubFetch(llmReply: (prompt: string) => string): Stub {
       const q = url.searchParams.get("q") ?? "";
       braveQueries.push(q);
       return json({
-        web: {
-          results: [
-            {title: `T ${q}`, url: `https://x/${encodeURIComponent(q)}`},
+        grounding: {
+          generic: [
+            {
+              title: `T ${q}`,
+              url: `https://x/${encodeURIComponent(q)}`,
+              snippets: [`snippet for ${q}`],
+            },
           ],
         },
       });
