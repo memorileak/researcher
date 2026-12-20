@@ -33,7 +33,7 @@ Queue semantics: FIFO. Each queue item carries its own parent query and parent s
 
 Duplicate rule: a query the user lists that is already explored is deliberate. It is enqueued and explored again. The explored set is a set, so adding it is a no-op, but the finding is stored again.
 
-The loop ends only when the queue is empty, checked in `EnqueueNode` after enqueueing. An empty `nextQueries` adds nothing but does not stop: queries still in the queue keep being explored. (Revised after the first manual run; the earlier rule "an empty list stops everything" was wrong.) There is no in-flow early stop in V1: to stop early the user interrupts with Ctrl-C, and `resume <slug>` continues later.
+The loop ends only when the queue is empty, checked in `EnqueueNode` after enqueueing. An empty `nextQueries` adds nothing but does not stop: queries still in the queue keep being explored. (Revised after the first manual run; the earlier rule "an empty list stops everything" was wrong.) At the review prompt `stop` adds no queries for the current query (the queue keeps being explored) and `end` drops the whole queue and goes to the report; both ignore the file. See SPEC-review-commands.md. Ctrl-C and `resume <slug>` still work at any time.
 
 ### Shared data structure (`src/struct/`)
 
@@ -104,7 +104,7 @@ Recommended Query 1
 Recommended Query 2
 ```
 
-The file is pre-filled with recommended queries as plain lines, so deleting or editing lines is enough. The console shows the message from the request ("Please edit them as needed in the file `<file>`... type 'done'"). Input `done` (case-insensitive, trimmed) continues. Anything else re-prompts. The file is re-read after `done`. Blank lines and `#` lines are ignored, and other lines are trimmed.
+The file is pre-filled with recommended queries as plain lines, so deleting or editing lines is enough. The console shows the message from the request ("Please edit them as needed in the file `<file>`... type 'done'"). Input `done`, `stop` or `end` (case-insensitive, trimmed) is accepted; anything else re-prompts. The file is re-read only after `done`; `stop` and `end` ignore it. Blank lines and `#` lines are ignored, and other lines are trimmed.
 
 ## Tech Stack
 
@@ -127,7 +127,7 @@ Format:  pnpm exec prettier --write .
 Test:    pnpm test                        # to be changed to: pnpm build && node --test dist/**/*.test.js
 Run new: node dist/index.js new --query "Financing in Development Bank" --query "How Procurement and Contracting works in Development Bank" [--slug my-slug]
 Resume:  node dist/index.js resume <slug>
-Params:  --search-top-k 10 --max-summary-words 500 --max-recommended-queries 5 --max-final-report-words 5000
+Params:  --search-top-k 20 --max-summary-words 700 --max-recommended-queries 5 --max-final-report-words 4500
 ```
 
 - `new` without `--slug` derives the slug from the first query (kebab-case, lowercase, max 50 chars, plus a short timestamp suffix to avoid collision). `new` fails if `data/<slug>/state.json` already exists.
@@ -200,7 +200,7 @@ Conventions: files `camelCase.ts` (nodes and classes `PascalCase.ts`), classes `
 7. Killing the process at any point and running `resume <slug>` continues without repeating completed Brave/LLM calls, apart from the single in-flight step.
 8. `report.md` is a single Markdown file built from all findings, with a prompt limit of `maxFinalReportWords` on the body, followed by a code-generated `## Sources` section listing every finding's result URLs.
 8a. When the estimated tokens of the combined summaries exceed the input budget, the report is produced through map-reduce and every LLM call stays within the budget. Otherwise exactly one LLM call is made.
-9. Defaults: 10 / 500 / 5 / 5000. Each is overridable by flag. Invalid values (non-positive integers) fail at startup with a clear error.
+9. Defaults: searchTopK 20, maxContextTokens 32768, maxSummaryWords 700, maxRecommendedQueries 5, maxFinalReportWords 4500 (tuned for a 1M-token model; see SPEC-tuned-defaults.md). Each is overridable by flag. Invalid values (non-positive integers) fail at startup with a clear error.
 10. Missing env vars, a Brave or LLM HTTP error, or malformed LLM JSON fails loudly with a nested trace message. State on disk stays valid.
 11. `pnpm build` and `pnpm test` pass.
 
@@ -215,7 +215,6 @@ Conventions: files `camelCase.ts` (nodes and classes `PascalCase.ts`), classes `
 - Inline citations (`[n]` markers tied to claims): V1 has only a per-query Sources section at the end.
 - Accurate tokenization: V1 estimates from word count.
 - Persisting map-reduce partials for resume: V1 re-runs the report step.
-- In-flow early stop (e.g. typing `stop` at the review prompt to go straight to the report): Ctrl-C and resume cover it for now.
 - Opening `$EDITOR`: the user edits the file elsewhere.
 - `RESEARCH_DIR` or a configurable data root.
 

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
+import {Config} from "../struct/Config.js";
 import {Finding} from "../struct/Finding.js";
 import type {ChatMessage} from "./llm.js";
 import {batchByBudget, reduceToReport} from "./mapReduce.js";
@@ -228,4 +229,12 @@ test("report prompts instruct labelled background passages", async () => {
   });
   for (const p of prompts)
     assert.match(p, /Background \(model knowledge, not sourced\):/);
+});
+
+test("default search budget needs LLM_CONTEXT_TOKENS of 34818", () => {
+  const c = Config.defaults();
+  assert.equal(
+    (c.maxContextTokens ?? 0) + Math.ceil(1.5 * (c.maxSummaryWords ?? 0)) + 1000,
+    34818,
+  );
 });

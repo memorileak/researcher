@@ -1,6 +1,6 @@
 # Spec Delta: `stop` and `end` review commands
 
-Status: proposed
+Status: implemented
 
 ## Objective
 Give the user two more answers at the review prompt, so they can prune one line of research or end the whole run without Ctrl-C.

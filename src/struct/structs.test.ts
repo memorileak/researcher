@@ -21,10 +21,13 @@ test("Config.new has every field present and undefined", () => {
 
 test("Config.parse applies defaults", () => {
   const c = Config.parse({});
-  assert.equal(c.searchTopK, 10);
-  assert.equal(c.maxSummaryWords, 500);
+  assert.equal(c.searchTopK, 20);
+  assert.equal(c.maxContextTokens, 32768);
+  assert.equal(c.maxSummaryWords, 700);
   assert.equal(c.maxRecommendedQueries, 5);
-  assert.equal(c.maxFinalReportWords, 5000);
+  assert.equal(c.maxFinalReportWords, 4500);
+  assert.equal(c.maxBackgroundWords, 200);
+  assert.equal(c.enrich, true);
 });
 
 test("Config.parse keeps provided values", () => {
@@ -104,7 +107,7 @@ test("Finding.parse parses nested results and reports the index on error", () =>
 });
 
 test("Config.parse enforces searchTopK and maxContextTokens ranges", () => {
-  assert.equal(Config.parse({}).maxContextTokens, 16384);
+  assert.equal(Config.parse({}).maxContextTokens, 32768);
   assert.equal(Config.parse({searchTopK: 50}).searchTopK, 50);
   assert.throws(() => Config.parse({searchTopK: 51}), /searchTopK/);
   assert.throws(() => Config.parse({searchTopK: 0}), /searchTopK/);

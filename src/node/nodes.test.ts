@@ -131,7 +131,7 @@ test("InitNode: resume overrides are applied and saved", async () => {
     await new InitNode(cmd).run(makeShared(dir));
     const saved = await loadState(dir, "o");
     assert.equal(saved.config?.searchTopK, 3);
-    assert.equal(saved.config?.maxSummaryWords, 500);
+    assert.equal(saved.config?.maxSummaryWords, 700);
   });
 });
 
@@ -259,6 +259,24 @@ test("ReviewQueriesNode: writes the file, waits, reads the edited list", async (
   });
 });
 
+test("ReviewQueriesNode: stop and end ignore the edited file", async () => {
+  for (const command of ["stop", "end"] as const) {
+    await withTmp(async (dir) => {
+      const state = startState("r", ["a"]);
+      state.pendingReview = pending("a", "s", ["rec1"]);
+      const file = reviewPath(dir, "r");
+      const ask = async () => {
+        await writeFile(file, "edited\n");
+        return command;
+      };
+      const shared = makeShared(dir, {state, ask});
+      await new ReviewQueriesNode().run(shared);
+      assert.deepEqual(shared.nextQueries, []);
+      assert.equal(shared.reviewCommand, command);
+    });
+  }
+});
+
 test("ReviewQueriesNode: fails without a pending review", async () => {
   await withTmp(async (dir) => {
     const shared = makeShared(dir, {
@@ -324,6 +342,27 @@ test("EnqueueNode: an empty list with an empty queue finishes", async () => {
   });
 });
 
+test("EnqueueNode: stop keeps the queue; end empties it and finishes", async () => {
+  await withTmp(async (dir) => {
+    const state = startState("e", ["a", "b", "c"]);
+    state.queue = state.queue?.slice(1) ?? [];
+    state.pendingReview = pending("a", "s", []);
+    const shared = makeShared(dir, {state});
+    shared.nextQueries = [];
+    shared.reviewCommand = "stop";
+    assert.equal(await new EnqueueNode().run(shared), "continue");
+    assert.equal((await loadState(dir, "e")).queue?.length, 2);
+
+    state.pendingReview = pending("b", "s", []);
+    shared.reviewCommand = "end";
+    assert.equal(await new EnqueueNode().run(shared), "finish");
+    const saved = await loadState(dir, "e");
+    assert.equal(saved.queue?.length, 0);
+    assert.equal(saved.status, "reporting");
+    assert.equal(saved.pendingReview, undefined);
+  });
+});
+
 test("EnqueueNode: fails without next queries", async () => {
   await withTmp(async (dir) => {
     const state = startState("e", ["a"]);
@@ -361,7 +400,7 @@ test("ReportNode: single LLM call, Sources appended, status done", async () => {
     await new ReportNode().run(shared);
 
     assert.equal(stub.llmPrompts.length, 1);
-    assert.match(stub.llmPrompts[0] ?? "", /at most 5000 words/);
+    assert.match(stub.llmPrompts[0] ?? "", /at most 4500 words/);
     const report = await readFile(reportPath(dir, "rp"), "utf8");
     assert.match(
       report,

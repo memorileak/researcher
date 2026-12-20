@@ -35,21 +35,21 @@ export class Config {
     const o = Config.new();
     o.searchTopK = positiveOrDefault(
       rec["searchTopK"],
-      10,
+      20,
       "searchTopK",
       1,
       50,
     );
     o.maxContextTokens = positiveOrDefault(
       rec["maxContextTokens"],
-      16384,
+      32768,
       "maxContextTokens",
       1024,
       32768,
     );
     o.maxSummaryWords = positiveOrDefault(
       rec["maxSummaryWords"],
-      500,
+      700,
       "maxSummaryWords",
     );
     o.maxRecommendedQueries = positiveOrDefault(
@@ -59,7 +59,7 @@ export class Config {
     );
     o.maxFinalReportWords = positiveOrDefault(
       rec["maxFinalReportWords"],
-      5000,
+      4500,
       "maxFinalReportWords",
     );
     o.maxBackgroundWords = positiveOrDefault(

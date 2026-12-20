@@ -12,7 +12,7 @@ import {
   parseReviewFile,
   renderReviewFile,
   reviewMessage,
-  waitForDone,
+  waitForReview,
 } from "./review.js";
 
 const env = Env.parse({
@@ -210,7 +210,7 @@ test("buildSummaryPrompt: first query omits the parent section", () => {
   assert.match(p, /Current query: cur/);
   assert.match(p, /1\. T1\n {3}URL: https:\/\/u1/);
   assert.match(p, /- other/);
-  assert.match(p, /at most 500 words/);
+  assert.match(p, /at most 700 words/);
   assert.match(p, /at most 5 items/);
 });
 
@@ -300,16 +300,25 @@ test("reviewMessage follows the spec wording", () => {
   assert.match(m, /type 'done' here/);
 });
 
-test("waitForDone loops until done, case-insensitive and trimmed", async () => {
-  const answers = ["nope", "", " Done "];
-  const prompts: string[] = [];
-  const ask = async (p: string) => {
-    prompts.push(p);
-    return answers.shift() ?? "";
-  };
-  await waitForDone(ask, "msg");
-  assert.equal(prompts.length, 3);
-  assert.equal(prompts[0], "msg");
+test("waitForReview loops until a command, case-insensitive and trimmed", async () => {
+  for (const [typed, expected] of [[" Done ", "done"], ["STOP", "stop"], [" end", "end"]]) {
+    const answers = ["nope", "", typed];
+    const prompts: string[] = [];
+    const ask = async (p: string) => {
+      prompts.push(p);
+      return answers.shift() ?? "";
+    };
+    assert.equal(await waitForReview(ask, "msg"), expected);
+    assert.equal(prompts.length, 3);
+    assert.equal(prompts[0], "msg");
+    assert.match(prompts[1] ?? "", /'done'.*'stop'.*'end'/);
+  }
+});
+
+test("reviewMessage lists stop and end", () => {
+  const m = reviewMessage("f", []);
+  assert.match(m, /'stop'/);
+  assert.match(m, /'end'/);
 });
 
 test("buildSummaryPrompt: background instructions follow config.enrich", () => {

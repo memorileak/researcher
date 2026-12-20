@@ -1,3 +1,4 @@
+import type {ReviewCommand} from "../lib/review.js";
 import type {Env} from "./Env.js";
 import type {QueueItem} from "./QueueItem.js";
 import type {ResearchState} from "./ResearchState.js";
@@ -15,6 +16,7 @@ export class Shared {
   current: QueueItem | undefined;
   results: SearchResult[] | undefined;
   nextQueries: string[] | undefined;
+  reviewCommand: ReviewCommand | undefined;
 
   static new(): Shared {
     const o = new Shared();
@@ -26,6 +28,7 @@ export class Shared {
     o.current = undefined;
     o.results = undefined;
     o.nextQueries = undefined;
+    o.reviewCommand = undefined;
     return o;
   }
 }

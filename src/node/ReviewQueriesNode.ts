@@ -5,7 +5,8 @@ import {
   parseReviewFile,
   renderReviewFile,
   reviewMessage,
-  waitForDone,
+  waitForReview,
+  type ReviewCommand,
 } from "../lib/review.js";
 import {
   needAsk,
@@ -16,6 +17,8 @@ import {
 } from "../lib/shared.js";
 import {reviewPath, writeFileAtomic} from "../lib/store.js";
 import type {AskFn, Shared} from "../struct/Shared.js";
+
+type Reviewed = {command: ReviewCommand; nextQueries: string[]};
 
 type Prep = {
   file: string;
@@ -39,7 +42,7 @@ export class ReviewQueriesNode extends Node<Shared> {
     };
   }
 
-  async exec(prep: Prep): Promise<string[]> {
+  async exec(prep: Prep): Promise<Reviewed> {
     const fmsg = (...m: (string | Trace)[]) =>
       `[ReviewQueriesNode.exec] ${m.join("; ")}`;
     const trc = Trace.new();
@@ -49,21 +52,23 @@ export class ReviewQueriesNode extends Node<Shared> {
     await attempt(fmsg("Write review file", trc), () =>
       writeFileAtomic(prep.file, text),
     );
-    await attempt(fmsg("Wait for user", trc), () =>
-      waitForDone(prep.ask, reviewMessage(prep.file, prep.recommended)),
+    const command = await attempt(fmsg("Wait for user", trc), () =>
+      waitForReview(prep.ask, reviewMessage(prep.file, prep.recommended)),
     );
+    if (command !== "done") return {command, nextQueries: []};
     const edited = await attempt(fmsg("Read review file", trc), () =>
       readFile(prep.file, "utf8"),
     );
-    return parseReviewFile(edited);
+    return {command, nextQueries: parseReviewFile(edited)};
   }
 
   async post(
     shared: Shared,
     _prep: unknown,
-    nextQueries: string[],
+    reviewed: Reviewed,
   ): Promise<undefined> {
-    shared.nextQueries = nextQueries;
+    shared.nextQueries = reviewed.nextQueries;
+    shared.reviewCommand = reviewed.command;
     return undefined;
   }
 }

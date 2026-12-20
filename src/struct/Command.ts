@@ -7,11 +7,11 @@ export const USAGE = `Usage:
   researcher resume <slug> [options]
 
 Options:
-  --search-top-k <n>             (default 10, 1-50) max number of pages Brave returns per query
-  --max-context-tokens <n>       (default 16384, 1024-32768) max total tokens of page text Brave returns per query
-  --max-summary-words <n>        (default 500) target length of each query's summary (prompt instruction)
+  --search-top-k <n>             (default 20, 1-50) max number of pages Brave returns per query
+  --max-context-tokens <n>       (default 32768, 1024-32768) max total tokens of page text Brave returns per query
+  --max-summary-words <n>        (default 700) target length of each query's summary (prompt instruction)
   --max-recommended-queries <n>  (default 5) max sub-queries the LLM suggests per round
-  --max-final-report-words <n>   (default 5000) target length of the final report body, the Sources section is added on top
+  --max-final-report-words <n>   (default 4500) target length of the final report body, the Sources section is added on top
   --max-background-words <n>     (default 200) target length of each background (only with enrich)
   --enrich | --no-enrich         (default on) let the LLM add background from its own knowledge 
 
@@ -19,6 +19,8 @@ Environment (see README.md for details and sizing rules):
   BRAVE_API_KEY, LLM_API_KEY, LLM_MODEL, LLM_CONTEXT_TOKENS   (required)
   LLM_PROVIDER (openai|openrouter|anthropic|ghcp), LLM_API_STYLE (chat|responses),
   LLM_BASE_URL, LLM_MAX_OUTPUT_TOKENS, LLM_EXTRA_HEADERS      (optional)
+  Review prompt answers: done (use the edited list), stop (no further queries from this one),
+  end (skip the queue, write the report now)
   Fit: max-context-tokens + 1.5*max-summary-words + 1000 <= LLM_CONTEXT_TOKENS`;
 
 const FLAG_TO_CONFIG_KEY: Record<string, string> = {

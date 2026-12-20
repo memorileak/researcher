@@ -1,6 +1,6 @@
 # Spec Delta: Tuned defaults for a 1M-token model
 
-Status: proposed
+Status: implemented
 
 ## Objective
 Retune the default option values for the intended use: a research model with about 1M tokens of context, and a final report that takes at most 30 minutes to read. Only default values change. Option names, ranges, and the state schema stay as they are.

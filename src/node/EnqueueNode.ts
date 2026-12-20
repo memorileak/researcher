@@ -22,6 +22,7 @@ export class EnqueueNode extends Node<Shared> {
     assert(shared.nextQueries !== undefined, fmsg("No next queries", trc));
     const {item, finding} = pending;
     const queue = needQueue(state);
+    if (shared.reviewCommand === "end") queue.length = 0;
     const explored = needExplored(state);
     trc.push("parent", item.query);
 

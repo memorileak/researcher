@@ -8,7 +8,13 @@ node dist/index.js new --query "How do CRDTs work?" [--query "..."] [--slug my-s
 node dist/index.js resume <slug> [options]
 ```
 
-Per round you edit `data/<slug>/next-queries.txt` (one query per line, `#` lines are comments), then type `done`. An empty list adds nothing and exploration continues with what is queued. The run ends when the queue is empty. Ctrl-C at any time and `resume <slug>` to continue.
+Per round you edit `data/<slug>/next-queries.txt` (one query per line, `#` lines are comments), then answer at the prompt (case-insensitive):
+
+- `done`: use the edited list. An empty list adds nothing and exploration continues with what is queued.
+- `stop`: go no further on this route. The file is ignored and no queries are added for this query; queued queries are still explored.
+- `end`: end the research. The file is ignored, the whole queue is dropped, and the report is written now from the findings so far.
+
+The run also ends when the queue is empty. Ctrl-C at any time and `resume <slug>` to continue.
 
 State is saved in `data/<slug>/state.json`; the report is written to `data/<slug>/`.
 
@@ -56,11 +62,11 @@ Per-run settings. Saved in `state.json`; on `resume` the saved values are used u
 
 | Flag                            | Default | Range      | Meaning                                                                                                                                                                                                        |
 | ------------------------------- | ------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--search-top-k <n>`            | 10      | 1-50       | Max number of pages Brave returns per query.                                                                                                                                                                   |
-| `--max-context-tokens <n>`      | 16384   | 1024-32768 | Max total tokens of page text Brave returns per query. The main driver of summary input size.                                                                                                                  |
-| `--max-summary-words <n>`       | 500     | > 0        | Target length of each query's summary (prompt instruction).                                                                                                                                                    |
+| `--search-top-k <n>`            | 20      | 1-50       | Max number of pages Brave returns per query.                                                                                                                                                                   |
+| `--max-context-tokens <n>`      | 32768   | 1024-32768 | Max total tokens of page text Brave returns per query. The main driver of summary input size.                                                                                                                  |
+| `--max-summary-words <n>`       | 700     | > 0        | Target length of each query's summary (prompt instruction).                                                                                                                                                    |
 | `--max-recommended-queries <n>` | 5       | > 0        | Max sub-queries the LLM suggests per round.                                                                                                                                                                    |
-| `--max-final-report-words <n>`  | 5000    | > 0        | Target length of the final report body. The Sources section is added on top.                                                                                                                                   |
+| `--max-final-report-words <n>`  | 4500    | > 0        | Target length of the final report body. The Sources section is added on top.                                                                                                                                   |
 | `--enrich` / `--no-enrich`      | on      |            | Let the LLM add background from its own knowledge. Kept in a separate `background` field, labelled "Background (model knowledge, not sourced):" in the report, never cited, and never passed to child queries. |
 | `--max-background-words <n>`    | 200     | > 0        | Target length of each background (only with enrich).                                                                                                                                                           |
 
@@ -70,7 +76,7 @@ Word limits are instructions to the model, not hard cuts.
 
 All of these must fit in `LLM_CONTEXT_TOKENS` (tokens are estimated as 1.5 per word, plus 1000 fixed overhead):
 
-1. **Search step:** `max-context-tokens + 1.5 × max-summary-words + 1000 <= LLM_CONTEXT_TOKENS`. With the defaults that is 18,134, so use a model with at least ~20k context, or lower `--max-context-tokens`.
+1. **Search step:** `max-context-tokens + 1.5 × max-summary-words + 1000 <= LLM_CONTEXT_TOKENS`. With the defaults that is 34,818, so use a model with at least ~35k context (the defaults assume about 1M), or lower `--max-context-tokens`. A model with a smaller window fails at startup.
 2. **Report step:** `LLM_CONTEXT_TOKENS - 1.5 × max-final-report-words - 1000` must be positive. This is the room for the notes. If the notes exceed it, the agent condenses them in batches (map-reduce) automatically, so a small window still works but costs more LLM calls.
 3. **Output:** `LLM_MAX_OUTPUT_TOKENS` (if set) should be at least `1.5 × max-final-report-words`.
 
