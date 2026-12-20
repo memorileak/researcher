@@ -1,48 +1,32 @@
-# Implementation Plan: Providers, Brave LLM Context, Enrichment
+# Implementation Plan: Tuned defaults and review commands
 
-Sources: `SPEC-providers.md`, `SPEC-search-context.md`, `SPEC-enrichment.md` (all approved). Tasks are tracked in `tasks/todo.md`. The V1 plan is archived as `tasks/v1-plan.md` and `tasks/v1-todo.md`.
+Sources: `SPEC-tuned-defaults.md`, `SPEC-review-commands.md` (both approved). Tasks are tracked in `tasks/todo.md`. Earlier plans are archived as `tasks/v1-*`, `tasks/providers-*`.
 
 ## Overview
 
-Three independent deltas to the V1 agent, built in order: (A) multi-provider LLM calls, (B) Brave LLM Context search, (C) model-knowledge enrichment. Each ends with a checkpoint where the human reviews, and each leaves `pnpm test` green.
+Two independent deltas. (R) `stop`/`end` review commands, a behavior change with tests. (D) New default values, a config and docs change. R goes first because it is riskier; D is mechanical and touches many existing tests.
 
 ## Architecture Decisions
 
-- **A: protocols vs presets.** Three protocol files (`openaiChat`, `openaiResponses`, `anthropic`) under `src/lib/providers/`. A `registry.ts` holds presets (protocol + base URL + headers). `makeChat(env, fetchFn)` keeps its signature, so nodes and `mapReduce` are untouched.
-- **A: env parsing.** `Env.parse` resolves the provider, API style, headers, and output tokens once. Bad values fail at startup before any API call.
-- **A: secrets.** Header values are never put in traces. The Copilot headers live in one constant block.
-- **B: struct change drives the rest.** `SearchResult` becomes `{title, url, snippets}`. `ResearchState.version` bumps 1 → 2 so old files are rejected with a clear message. Snippets are kept in findings (audit).
-- **B: budget.** The `InitNode` startup check also covers `maxContextTokens` plus summary words against `LLM_CONTEXT_TOKENS`.
-- **C: Config grows.** `enrich` (bool, default true), `maxBackgroundWords` (default 200). `Finding.background`. State version bumps 2 → 3. Only `summary` flows to `parentSummary`.
-- **C: report.** Notes carry labelled summary and background blocks, so the token estimate, map-reduce and final prompt all see them.
-- Defensive style from AGENTS.md applies throughout: `unhappy`, classes with `new()`/`parse()`, no `any`/`as`, guard clauses.
+- **R: a typed command, not strings.** `waitForDone` becomes `waitForReview`, returning `"done" | "stop" | "end"`. `ReviewQueriesNode` stores it in a new `shared.reviewCommand`, and for `stop`/`end` skips re-reading the file and sets `nextQueries = []`.
+- **R: EnqueueNode acts on the command.** `end` empties the queue; `stop` leaves it. Both then use the existing rule: empty queue means `reporting`/`finish`. No flow edge changes, no state schema change (version stays 3).
+- **R: crash safety.** `EnqueueNode` already saves state (queue, `status`, `pendingReview` cleared) in one write, so `end` persists as an empty queue plus `reporting`.
+- **D: one source of truth.** Defaults live in `Config.parse`. `USAGE`, `README.md`, `SPEC.md` are updated to match. Tests that relied on old defaults pass explicit flags.
+- **D: budget math.** New default needs `LLM_CONTEXT_TOKENS >= 34818`. Tests that use small contexts already pass explicit limits or will be given them.
+- Defensive style from AGENTS.md applies.
 
 ## Dependency Graph
 
 ```
-A1 Env fields ─ A2 openaiChat ─ A3 registry+llm.ts ─┬─ A4 openaiResponses
-                                                    ├─ A5 anthropic
-                                                    └─ A6 presets+ghcp+headers ─ A7 startup errors/docs
-B1 Config (maxContextTokens, range) ─ B2 SearchResult+state v2 ─ B3 brave.ts ─ B4 prompt+budget ─ B5 integration
-C1 Config (enrich, words) ─ C2 Finding+state v3 ─ C3 summarize prompt/parse ─ C4 report notes+map-reduce ─ C5 integration
+R1 review.ts: parse commands ─ R2 ReviewQueriesNode+Shared ─ R3 EnqueueNode ─ R4 flow tests + docs
+D1 Config defaults + test fixes ─ D2 USAGE/README/SPEC docs
 ```
-
-A4, A5 and A6 are independent after A3. B and C are sequential (they share structs and prompts).
+R and D are independent; R is built first.
 
 ## Risks and Mitigations
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| Responses API reply shape differs from the assumption | Med | Verify against provider docs in A4 before coding; test with a realistic fixture |
-| Copilot headers or auth stop working | Med | `LLM_EXTRA_HEADERS` override; risk accepted by the user |
-| Large snippets blow the model context | High | `maxContextTokens` plus the startup budget check (B4) |
-| Many existing tests encode the old `SearchResult`/`Finding` shapes | Med | Update test helpers (`testUtil.ts`) in the first task of each struct change |
-| LLM omits `background` | Low | Strict parse with a clear error (no silent default) |
-
-## Task List
-
-See `tasks/todo.md`.
-
-### Phase A: Providers (A1–A7), checkpoint A
-### Phase B: Brave LLM Context (B1–B5), checkpoint B
-### Phase C: Enrichment (C1–C5), checkpoint C
+| New defaults break tests that assumed 500/16384 | Med | D1 fixes them in the same task, with explicit flags |
+| `end` drops queue, resume restarts exploration | High | R3/R4 test that resume after `end` goes to report with no search call |
+| Min `LLM_CONTEXT_TOKENS` rises to ~35k | Low | Intended; README says how to lower `--max-context-tokens` |
