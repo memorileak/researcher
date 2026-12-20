@@ -36,7 +36,9 @@ type Scripted = (n: number, file: string) => Promise<void>;
 function scriptedAsk(dir: string, slug: string, script: Scripted): AskFn {
   let n = 0;
   return async (prompt) => {
-    if (!prompt.includes("recommended queries")) return "done";
+    if (!prompt.includes("recommended queries")) {
+      return "done";
+    }
     n += 1;
     await script(n, reviewPath(dir, slug));
     return "done";
@@ -121,8 +123,12 @@ test("flow: user edits are honored and duplicates are explored again", async () 
   await withTmp(async (dir) => {
     const stub = stubFetch(llm);
     const ask = scriptedAsk(dir, "s", async (n, file) => {
-      if (n === 1) await writeFile(file, "a\n# skip\n");
-      if (n === 2) await writeFile(file, "");
+      if (n === 1) {
+        await writeFile(file, "a\n# skip\n");
+      }
+      if (n === 2) {
+        await writeFile(file, "");
+      }
     });
     await run(dir, ["new", "--query", "a", "--slug", "s"], stub, ask);
 
@@ -162,7 +168,9 @@ test("flow: crash during summarize re-runs only the in-flight query", async () =
   await withTmp(async (dir) => {
     let fail = true;
     const stub = stubFetch((p) => {
-      if (fail) throw new Error("llm down");
+      if (fail) {
+        throw new Error("llm down");
+      }
       return llm(p);
     });
     await assert.rejects(
@@ -259,7 +267,9 @@ test("flow: a done research without a report regenerates it", async () => {
 test("flow: a large set of summaries goes through map-reduce", async () => {
   await withTmp(async (dir) => {
     const stub = stubFetch((p) => {
-      if (p.includes("condensing")) return "short";
+      if (p.includes("condensing")) {
+        return "short";
+      }
       if (p.includes("Current query:")) {
         const q = /Current query: (.+)/.exec(p)?.[1];
         return summaryReply(LONG, q === "a" ? ["x", "y", "z", "w", "v"] : []);
@@ -356,7 +366,9 @@ test("flow: a context too small for the search context fails at startup", async 
 });
 
 function enrichedLlm(prompt: string): string {
-  if (!prompt.includes("Current query:")) return "REPORT BODY";
+  if (!prompt.includes("Current query:")) {
+    return "REPORT BODY";
+  }
   const q = /Current query: (.+)/.exec(prompt)?.[1] ?? "";
   return summaryReply(
     `summary of ${q}`,
@@ -415,7 +427,9 @@ test("flow: --no-enrich omits background everywhere and resume keeps the saved s
 function answering(reply: (n: number) => string): AskFn {
   let n = 0;
   return async (prompt) => {
-    if (!prompt.includes("recommended queries")) return "done";
+    if (!prompt.includes("recommended queries")) {
+      return "done";
+    }
     n += 1;
     return reply(n);
   };
@@ -461,8 +475,9 @@ test("flow: resume after end goes to the report without searching", async () => 
   await withTmp(async (dir) => {
     let fail = true;
     const stub = stubFetch((p) => {
-      if (fail && p.includes("writing a research report"))
+      if (fail && p.includes("writing a research report")) {
         throw new Error("llm down");
+      }
       return llm(p);
     });
     await assert.rejects(
@@ -498,7 +513,9 @@ const TREE: Record<string, string[]> = {
 };
 
 function treeLlm(prompt: string): string {
-  if (!prompt.includes("Current query:")) return "REPORT BODY";
+  if (!prompt.includes("Current query:")) {
+    return "REPORT BODY";
+  }
   const q = /Current query: (.+)/.exec(prompt)?.[1] ?? "";
   return summaryReply(`summary of ${q}`, TREE[q] ?? []);
 }
@@ -539,7 +556,9 @@ test("flow: depth-first stop backtracks to the next queued query", async () => {
     const stub = stubFetch(treeLlm);
     let reviews = 0;
     const ask: AskFn = async (prompt) => {
-      if (!prompt.includes("recommended queries")) return "done";
+      if (!prompt.includes("recommended queries")) {
+        return "done";
+      }
       reviews += 1;
       return reviews === 2 ? "stop" : "done";
     };

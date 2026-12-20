@@ -65,6 +65,8 @@ export function isApiStyle(v: unknown): v is ApiStyle {
 }
 
 export function pickProtocol(name: ProviderName, style: ApiStyle): Protocol {
-  if (name === "anthropic") return anthropic;
+  if (name === "anthropic") {
+    return anthropic;
+  }
   return style === "responses" ? openaiResponses : openaiChat;
 }

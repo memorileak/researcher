@@ -61,11 +61,17 @@ export function stubFetch(llmReply: (prompt: string) => string): Stub {
 }
 
 function readPrompt(body: unknown): string {
-  if (typeof body !== "object" || body === null) return "";
+  if (typeof body !== "object" || body === null) {
+    return "";
+  }
   const messages: unknown = "messages" in body ? body.messages : undefined;
-  if (!Array.isArray(messages)) return "";
+  if (!Array.isArray(messages)) {
+    return "";
+  }
   const first: unknown = messages[0];
-  if (typeof first !== "object" || first === null) return "";
+  if (typeof first !== "object" || first === null) {
+    return "";
+  }
   const content: unknown = "content" in first ? first.content : undefined;
   return typeof content === "string" ? content : "";
 }

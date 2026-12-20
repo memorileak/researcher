@@ -83,7 +83,9 @@ export function toFinding(
 
 function parentSection(item: QueueItem): string {
   const hasParent = (item.parentQuery ?? "") !== "";
-  if (!hasParent) return "This is a top-level query; it has no parent.";
+  if (!hasParent) {
+    return "This is a top-level query; it has no parent.";
+  }
   return [
     "This query was derived from a parent query.",
     `Parent query: ${item.parentQuery}`,
@@ -92,7 +94,9 @@ function parentSection(item: QueueItem): string {
 }
 
 function renderResults(results: SearchResult[]): string {
-  if (results.length === 0) return "(no results)";
+  if (results.length === 0) {
+    return "(no results)";
+  }
   return results
     .map((r, i) => `${i + 1}. ${r.title}\n   URL: ${r.url}${renderSnippets(r)}`)
     .join("\n\n");
@@ -103,7 +107,9 @@ function renderSnippets(r: SearchResult): string {
 }
 
 function renderExplored(explored: string[]): string {
-  if (explored.length === 0) return "(none)";
+  if (explored.length === 0) {
+    return "(none)";
+  }
   return explored.map((q) => `- ${q}`).join("\n");
 }
 
@@ -140,7 +146,9 @@ export const BACKGROUND_LABEL = "Background (model knowledge, not sourced):";
 export function findingToItem(finding: Finding): string {
   const head = `### ${finding.query}\n${finding.summary}`;
   const background = finding.background ?? "";
-  if (background === "") return head;
+  if (background === "") {
+    return head;
+  }
   return `${head}\n\n${BACKGROUND_LABEL}\n${background}`;
 }
 

@@ -227,8 +227,9 @@ test("report prompts instruct labelled background passages", async () => {
     maxWords: 50,
     chat,
   });
-  for (const p of prompts)
+  for (const p of prompts) {
     assert.match(p, /Background \(model knowledge, not sourced\):/);
+  }
 });
 
 test("default search budget needs LLM_CONTEXT_TOKENS of 34818", () => {

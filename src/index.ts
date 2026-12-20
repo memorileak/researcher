@@ -31,15 +31,21 @@ async function main(): Promise<void> {
     ),
   );
   close();
-  if (rs.error) throw rs.error;
+  if (rs.error) {
+    throw rs.error;
+  }
 }
 
 async function run(): Promise<void> {
   const rs = await tryCatch(main);
-  if (rs.error === null) return;
+  if (rs.error === null) {
+    return;
+  }
 
   console.error(errmsg(rs.error));
-  if (isUsageError(rs.error)) console.error(`\n${USAGE}`);
+  if (isUsageError(rs.error)) {
+    console.error(`\n${USAGE}`);
+  }
   process.exit(1);
 }
 

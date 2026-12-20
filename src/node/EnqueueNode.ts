@@ -23,16 +23,23 @@ export class EnqueueNode extends Node<Shared> {
     assert(shared.nextQueries !== undefined, fmsg("No next queries", trc));
     const {item, finding} = pending;
     const queue = needQueue(state);
-    if (shared.reviewCommand === "end") queue.length = 0;
+    if (shared.reviewCommand === "end") {
+      queue.length = 0;
+    }
     const explored = needExplored(state);
     trc.push("parent", item.query);
 
     const added = shared.nextQueries.map((q) =>
       toQueueItem(q, item.query, finding.summary),
     );
-    if (needConfig(state).breadthFirst === true) queue.push(...added);
-    else queue.unshift(...added);
-    for (const query of shared.nextQueries) explored.add(query);
+    if (needConfig(state).breadthFirst === true) {
+      queue.push(...added);
+    } else {
+      queue.unshift(...added);
+    }
+    for (const query of shared.nextQueries) {
+      explored.add(query);
+    }
     const isStopping = queue.length === 0;
     state.pendingReview = undefined;
     state.status = isStopping ? "reporting" : "running";

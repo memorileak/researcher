@@ -29,8 +29,9 @@ class BaseNode<S = unknown, P extends NonIterableObject = NonIterableObject> {
     return await this.post(shared, p, e);
   }
   async run(shared: S): Promise<Action | undefined> {
-    if (this._successors.size > 0)
+    if (this._successors.size > 0) {
       console.warn("Node won't run successors. Use Flow.");
+    }
     return await this._run(shared);
   }
   setParams(params: P): this {
@@ -42,18 +43,20 @@ class BaseNode<S = unknown, P extends NonIterableObject = NonIterableObject> {
     return node;
   }
   on(action: Action, node: BaseNode): this {
-    if (this._successors.has(action))
+    if (this._successors.has(action)) {
       console.warn(`Overwriting successor for action '${action}'`);
+    }
     this._successors.set(action, node);
     return this;
   }
   getNextNode(action: Action = "default"): BaseNode | undefined {
     const nextAction = action || "default",
       next = this._successors.get(nextAction);
-    if (!next && this._successors.size > 0)
+    if (!next && this._successors.size > 0) {
       console.warn(
         `Flow ends: '${nextAction}' not found in [${Array.from(this._successors.keys())}]`,
       );
+    }
     return next;
   }
   clone(): this {
@@ -89,10 +92,12 @@ class Node<
       try {
         return await this.exec(prepRes);
       } catch (e) {
-        if (this.currentRetry === this.maxRetries - 1)
+        if (this.currentRetry === this.maxRetries - 1) {
           return await this.execFallback(prepRes, e as Error);
-        if (this.wait > 0)
+        }
+        if (this.wait > 0) {
           await new Promise((resolve) => setTimeout(resolve, this.wait * 1000));
+        }
       }
     }
     return undefined;
@@ -104,9 +109,13 @@ class BatchNode<
   P extends NonIterableObject = NonIterableObject,
 > extends Node<S, P> {
   async _exec(items: unknown[]): Promise<unknown[]> {
-    if (!items || !Array.isArray(items)) return [];
+    if (!items || !Array.isArray(items)) {
+      return [];
+    }
     const results = [];
-    for (const item of items) results.push(await super._exec(item));
+    for (const item of items) {
+      results.push(await super._exec(item));
+    }
     return results;
   }
 }
@@ -116,7 +125,9 @@ class ParallelBatchNode<
   P extends NonIterableObject = NonIterableObject,
 > extends Node<S, P> {
   async _exec(items: unknown[]): Promise<unknown[]> {
-    if (!items || !Array.isArray(items)) return [];
+    if (!items || !Array.isArray(items)) {
+      return [];
+    }
     return Promise.all(items.map((item) => super._exec(item)));
   }
 }

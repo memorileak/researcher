@@ -17,7 +17,9 @@ export const anthropic: Protocol = async (req, fetchFn) => {
     max_tokens: r.maxOutputTokens ?? DEFAULT_MAX_TOKENS,
     messages,
   };
-  if (system !== "") body["system"] = system;
+  if (system !== "") {
+    body["system"] = system;
+  }
 
   const reply = await postJson(
     `${r.baseUrl}/messages`,
@@ -42,7 +44,11 @@ function extractText(body: unknown): string {
 }
 
 function textBlock(block: unknown): string[] {
-  if (typeof block !== "object" || block === null) return [];
-  if (!("type" in block) || block.type !== "text") return [];
+  if (typeof block !== "object" || block === null) {
+    return [];
+  }
+  if (!("type" in block) || block.type !== "text") {
+    return [];
+  }
   return "text" in block && typeof block.text === "string" ? [block.text] : [];
 }

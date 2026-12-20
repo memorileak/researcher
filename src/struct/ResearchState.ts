@@ -110,7 +110,9 @@ function parsePending(
   fmsg: (...m: (string | Trace)[]) => string,
   trc: Trace,
 ): PendingReview | undefined {
-  if (raw === undefined || raw === null) return undefined;
+  if (raw === undefined || raw === null) {
+    return undefined;
+  }
   return attemptSync(fmsg("Parse pendingReview", trc), () =>
     PendingReview.parse(raw),
   );

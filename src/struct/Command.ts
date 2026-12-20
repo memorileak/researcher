@@ -81,9 +81,12 @@ export class Command {
     );
     const overrides = toOverrides(values);
 
-    if (kind === "new") return parseNew(values, rest, overrides, fmsg, trc);
-    if (kind === "resume")
+    if (kind === "new") {
+      return parseNew(values, rest, overrides, fmsg, trc);
+    }
+    if (kind === "resume") {
       return parseResume(values, rest, overrides, fmsg, trc);
+    }
     assert(false, fmsg("Expected subcommand 'new' or 'resume'", trc));
   }
 }
@@ -145,12 +148,20 @@ function parseResume(
 
 function toOverrides(values: Record<string, unknown>): Overrides {
   const out: Overrides = {};
-  if (values["enrich"] === true) out["enrich"] = true;
-  if (values["no-enrich"] === true) out["enrich"] = false;
-  if (values["breadth-first"] === true) out["breadthFirst"] = true;
+  if (values["enrich"] === true) {
+    out["enrich"] = true;
+  }
+  if (values["no-enrich"] === true) {
+    out["enrich"] = false;
+  }
+  if (values["breadth-first"] === true) {
+    out["breadthFirst"] = true;
+  }
   for (const [flag, key] of Object.entries(FLAG_TO_CONFIG_KEY)) {
     const v = values[flag];
-    if (typeof v === "string") out[key] = Number(v);
+    if (typeof v === "string") {
+      out[key] = Number(v);
+    }
   }
   return out;
 }

@@ -50,9 +50,11 @@ export function mergeHeaders(
   extra: Record<string, string>,
 ): Record<string, string> {
   const merged = new Map<string, [string, string]>();
-  for (const [k, v] of Object.entries(base))
+  for (const [k, v] of Object.entries(base)) {
     merged.set(k.toLowerCase(), [k, v]);
-  for (const [k, v] of Object.entries(extra))
+  }
+  for (const [k, v] of Object.entries(extra)) {
     merged.set(k.toLowerCase(), [k, v]);
+  }
   return Object.fromEntries(merged.values());
 }

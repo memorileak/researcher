@@ -56,7 +56,9 @@ export class ReviewQueriesNode extends Node<Shared> {
     const command = await attempt(fmsg("Wait for user", trc), () =>
       waitForReview(prep.ask, reviewMessage(prep.view)),
     );
-    if (command !== "done") return {command, nextQueries: []};
+    if (command !== "done") {
+      return {command, nextQueries: []};
+    }
     const edited = await attempt(fmsg("Read review file", trc), () =>
       readFile(prep.view.file, "utf8"),
     );

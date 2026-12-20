@@ -93,7 +93,9 @@ function positiveOrDefault(
   max = Number.MAX_SAFE_INTEGER,
 ): number {
   const fmsg = (...m: (string | Trace)[]) => `[Config.parse] ${m.join("; ")}`;
-  if (v === undefined) return dflt;
+  if (v === undefined) {
+    return dflt;
+  }
   assert(
     isPositiveInt(v),
     fmsg("Must be a positive integer", `${name}=${JSON.stringify(v)}`),

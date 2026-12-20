@@ -52,7 +52,9 @@ export function batchByBudget(items: string[], budget: number): string[][] {
     current.push(item);
     used += tokens;
   }
-  if (current.length > 0) batches.push(current);
+  if (current.length > 0) {
+    batches.push(current);
+  }
   return batches;
 }
 

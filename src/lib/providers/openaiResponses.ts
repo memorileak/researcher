@@ -7,8 +7,9 @@ export const openaiResponses: Protocol = async (req, fetchFn) => {
     `[openaiResponses] ${m.join("; ")}`;
   const r = validReq(req, fmsg);
   const body: Record<string, unknown> = {model: r.model, input: r.messages};
-  if (r.maxOutputTokens !== undefined)
+  if (r.maxOutputTokens !== undefined) {
     body["max_output_tokens"] = r.maxOutputTokens;
+  }
 
   const reply = await postJson(
     `${r.baseUrl}/responses`,
@@ -33,15 +34,25 @@ function extractText(body: unknown): string {
 }
 
 function messageParts(item: unknown): string[] {
-  if (typeof item !== "object" || item === null) return [];
-  if (!("type" in item) || item.type !== "message") return [];
+  if (typeof item !== "object" || item === null) {
+    return [];
+  }
+  if (!("type" in item) || item.type !== "message") {
+    return [];
+  }
   const content: unknown = "content" in item ? item.content : undefined;
-  if (!Array.isArray(content)) return [];
+  if (!Array.isArray(content)) {
+    return [];
+  }
   return content.flatMap(outputText);
 }
 
 function outputText(part: unknown): string[] {
-  if (typeof part !== "object" || part === null) return [];
-  if (!("type" in part) || part.type !== "output_text") return [];
+  if (typeof part !== "object" || part === null) {
+    return [];
+  }
+  if (!("type" in part) || part.type !== "output_text") {
+    return [];
+  }
   return "text" in part && typeof part.text === "string" ? [part.text] : [];
 }

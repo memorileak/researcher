@@ -83,7 +83,9 @@ function fmsg(...m: (string | Trace)[]): string {
 }
 
 function parseProvider(raw: unknown): ProviderName {
-  if (raw === undefined || raw === "") return DEFAULT_PROVIDER;
+  if (raw === undefined || raw === "") {
+    return DEFAULT_PROVIDER;
+  }
   assert(
     isProviderName(raw),
     fmsg(`Invalid LLM_PROVIDER; valid: ${PROVIDER_NAMES.join(", ")}`),
@@ -93,7 +95,9 @@ function parseProvider(raw: unknown): ProviderName {
 
 function parseStyle(raw: unknown, provider: ProviderName): ApiStyle {
   const preset = PRESETS[provider];
-  if (raw === undefined || raw === "") return preset.defaultStyle;
+  if (raw === undefined || raw === "") {
+    return preset.defaultStyle;
+  }
   assert(
     isApiStyle(raw),
     fmsg("Invalid LLM_API_STYLE; valid: chat, responses"),
@@ -107,7 +111,9 @@ function parseStyle(raw: unknown, provider: ProviderName): ApiStyle {
 }
 
 function parseMaxOutput(raw: unknown): number | undefined {
-  if (raw === undefined || raw === "") return undefined;
+  if (raw === undefined || raw === "") {
+    return undefined;
+  }
   const n = Number(raw);
   assert(
     Number.isInteger(n) && n > 0,
@@ -117,7 +123,9 @@ function parseMaxOutput(raw: unknown): number | undefined {
 }
 
 function parseExtraHeaders(raw: unknown): Record<string, string> {
-  if (raw === undefined || raw === "") return {};
+  if (raw === undefined || raw === "") {
+    return {};
+  }
   assert(typeof raw === "string", fmsg("LLM_EXTRA_HEADERS must be a string"));
   const parsed = attemptSync<unknown>(
     fmsg("LLM_EXTRA_HEADERS is not valid JSON"),

@@ -75,7 +75,9 @@ async function resumeState(
 
   const state = await loadState(baseDir, command.slug);
   const overrides = command.overrides ?? {};
-  if (Object.keys(overrides).length === 0) return state;
+  if (Object.keys(overrides).length === 0) {
+    return state;
+  }
 
   state.config = Config.parse({...needConfig(state), ...overrides});
   assertBudget(env, state.config);
@@ -87,10 +89,18 @@ async function nextAction(
   baseDir: string,
   state: ResearchState,
 ): Promise<string> {
-  if (state.status === "done") return doneAction(baseDir, state);
-  if (state.status === "reporting") return "finish";
-  if (state.pendingReview !== undefined) return "review";
-  if (needQueue(state).length === 0) return "finish";
+  if (state.status === "done") {
+    return doneAction(baseDir, state);
+  }
+  if (state.status === "reporting") {
+    return "finish";
+  }
+  if (state.pendingReview !== undefined) {
+    return "review";
+  }
+  if (needQueue(state).length === 0) {
+    return "finish";
+  }
   return "pick";
 }
 

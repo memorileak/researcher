@@ -62,7 +62,9 @@ export function reviewMessage(view: ReviewView): string {
 
 export function truncateWords(text: string, maxWords: number): string {
   const words = [...text.trim().matchAll(/\S+/g)];
-  if (words.length <= maxWords) return text.trim();
+  if (words.length <= maxWords) {
+    return text.trim();
+  }
   const last = words[maxWords - 1];
   const end = (last?.index ?? 0) + (last?.[0].length ?? 0);
   return `${text.trim().slice(0, end)} …`;
@@ -72,7 +74,9 @@ export type ReviewCommand = "done" | "stop" | "end";
 
 export function parseReviewCommand(answer: string): ReviewCommand | undefined {
   const word = answer.trim().toLowerCase();
-  if (word === "done" || word === "stop" || word === "end") return word;
+  if (word === "done" || word === "stop" || word === "end") {
+    return word;
+  }
   return undefined;
 }
 
