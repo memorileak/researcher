@@ -1,158 +1,72 @@
-# Task List: Researcher Agent — V1
+# Tasks
 
-Spec: SPEC.md. Plan: tasks/plan.md. Test command (after T1): `pnpm test`. Build: `pnpm build`.
-Every task also meets: prettier-formatted, AGENTS.md style (unhappy, no `any`/`as`, linear code), `pnpm build` clean.
+Verify command for every task unless stated: `pnpm test` (builds, then runs all tests). Spec refs are `SPEC-providers.md` (P), `SPEC-search-context.md` (S), `SPEC-enrichment.md` (E).
 
-## Phase 1: Foundation
+## Phase A: Providers
 
-- [x] **T1: Toolchain, test runner, gitignore** (XS)
-  - Acceptance: `@types/node` added; `tsconfig` types include `node`; `pnpm test` builds then runs `node --test` over `dist/**/*.test.js`; `data/` in `.gitignore`; one trivial test passes.
-  - Verify: `pnpm test` green; `pnpm build` clean.
-  - Files: `package.json`, `tsconfig.json`, `.gitignore`, `src/lib/smoke.test.ts` (deleted once real tests exist)
-  - Deps: none. Needs user OK for the added dependency (spec: Ask first; pre-approved in spec).
+- [ ] **A1: Env fields.** Add `llmProvider`, `llmApiStyle`, `llmMaxOutputTokens`, `llmExtraHeaders` to `Env` (new/parse). Validate `LLM_API_STYLE` ∈ {chat, responses}, `LLM_MAX_OUTPUT_TOKENS` positive int, `LLM_EXTRA_HEADERS` JSON object of strings. Provider name checked against the registry key list (a stub list until A3).
+  - Acceptance: P criteria 5, 6 (parse part). Invalid JSON, non-string values, unknown provider each fail with a clear message.
+  - Files: `src/struct/Env.ts`, `src/struct/structs.test.ts`
+- [ ] **A2: openaiChat protocol.** Move the current `/chat/completions` logic to `src/lib/providers/openaiChat.ts` behind `ChatProvider`; add `types.ts` (`ChatRequest` class). Failures include status and a truncated body.
+  - Acceptance: request URL, headers and body asserted with a stub fetch; reply parsing as today.
+  - Files: `src/lib/providers/types.ts`, `openaiChat.ts`, test
+- [ ] **A3: Registry and `llm.ts`.** `registry.ts` with the `openai` and `openrouter` presets; `makeChat` resolves the provider, merges headers (case-insensitive, extra over preset), delegates. Env uses the registry for validation and the base-URL default.
+  - Acceptance: P criteria 1, 3. V1-only env behaves identically; header override works.
+  - Files: `src/lib/providers/registry.ts`, `src/lib/llm.ts`, `Env.ts`, tests
+- [ ] **A4: openaiResponses protocol.** `/responses` with `{model, input}`; reply from `output[]` message items' `output_text` parts. Check the shape against the docs first.
+  - Acceptance: stubbed fixture parses; empty text is an error; `LLM_API_STYLE=responses` selects it.
+  - Files: `providers/openaiResponses.ts`, `registry.ts`, test
+- [ ] **A5: anthropic protocol + preset.** `/messages`, `x-api-key`, `anthropic-version`, `system` split out, `max_tokens` from `LLM_MAX_OUTPUT_TOKENS` (default 16384), text blocks concatenated. `anthropic` + `responses` is rejected in Env.
+  - Acceptance: P criterion 2; no `Authorization` header sent.
+  - Files: `providers/anthropic.ts`, `registry.ts`, `Env.ts`, test
+- [ ] **A6: ghcp preset.** Base URL and the four Copilot headers as one constant block; Bearer auth; chat by default, responses via `LLM_API_STYLE`.
+  - Acceptance: P criterion 4; headers asserted exactly.
+  - Files: `registry.ts`, test
+- [ ] **A7: Startup and docs.** Confirm provider errors list valid names and happen before any state write or API call (flow test). Header values never appear in error traces (test). Update `USAGE`/README env list and fold P into `SPEC.md`.
+  - Acceptance: P criteria 6, 7, 9.
+  - Files: `src/flow/researchFlow.test.ts`, `src/index.ts` help text, `SPEC.md`
 
-- [x] **T2: Leaf structs** (S)
-  - Acceptance: `Config` (defaults 10/500/5/5000; rejects non-positive integers), `QueueItem`, `SearchResult`, `Finding`, each with `new()`/`parse()`; invalid input throws with trace.
-  - Verify: unit tests for valid, missing and wrong-type input per class.
-  - Files: `src/struct/{Config,QueueItem,SearchResult,Finding}.ts` + tests
-  - Deps: T1
+### Checkpoint A
+- [ ] `pnpm test` green; manual: one real call each on `openai`-compatible and `ghcp` (and `anthropic` if a key is available); review with human.
 
-- [x] **T3: State and env structs** (M)
-  - Note: the `inputBudget > 0` startup check moved to T10/T19 because it needs both Env and Config.
-  - Acceptance: `PendingReview`, `ResearchState` (`explored` as a `Set` in memory, an array in JSON; `version: 1`; `status`), `Env` (BRAVE_API_KEY, LLM_API_KEY, LLM_BASE_URL default, LLM_MODEL, LLM_CONTEXT_TOKENS positive int; fails when `inputBudget` is not positive); `ResearchState.toJSON` round-trips with `parse`; `Shared` class.
-  - Verify: round-trip test; missing-env tests for each var; unknown `version` rejected.
-  - Files: `src/struct/{PendingReview,ResearchState,Env,Shared}.ts` + tests
-  - Deps: T2
+## Phase B: Brave LLM Context
 
-- [x] **T4: Store (paths, slug, atomic save/load)** (M)
-  - Acceptance: `slugify(firstQuery)` (kebab, max 50, timestamp suffix); `dataDir(slug)`, `saveState` (temp file + rename), `loadState` (parse through `ResearchState.parse`), `new` fails if `state.json` exists; missing or corrupt file gives a trace error.
-  - Verify: tests in a temp dir: save→load equality, corrupt JSON error, no partial file on a simulated write failure, slug cases.
-  - Files: `src/lib/store.ts` + test
-  - Deps: T3
+- [ ] **B1: Config.** Add `maxContextTokens` (default 16384, 1024–32768, flag `--max-context-tokens`); `searchTopK` range 1–50. Add flag to `Command` and USAGE.
+  - Acceptance: S criterion 4 (config part); overrides work on resume.
+  - Files: `Config.ts`, `Command.ts`, tests
+- [ ] **B2: SearchResult + state v2.** `SearchResult {title, url, snippets: string[]}` (drop `description`); `ResearchState.version` 2; old files rejected with "state file from an older version; start a new research". Update `testUtil.ts` and fixtures.
+  - Acceptance: S criteria 6, 7; all existing tests compile and pass.
+  - Files: `SearchResult.ts`, `ResearchState.ts`, `Finding.ts`, `testUtil.ts`, tests
+- [ ] **B3: brave.ts.** Call `/res/v1/llm/context` with `q`, `maximum_number_of_urls`, `maximum_number_of_tokens`. Parse `grounding.generic`; ignore `poi`/`map`. Query over 600 chars or 75 words fails before the call. 422/429/5xx errors are clear; empty generic on 200 gives `[]`.
+  - Acceptance: S criteria 1, 3, 4.
+  - Files: `src/lib/brave.ts`, `SearchNode.ts`, tests
+- [ ] **B4: Prompt and budget.** `renderResults` prints title, URL and snippets. `InitNode` budget check covers `maxContextTokens` + summary tokens + overhead vs `LLM_CONTEXT_TOKENS`, on new and resume.
+  - Acceptance: S criteria 2, 5.
+  - Files: `prompt.ts`, `tokens.ts`, `InitNode.ts`, tests
+- [ ] **B5: Integration.** Update flow tests for the new response shape; check snippets persist in `state.json` and in `pendingReview` resume; Sources unchanged.
+  - Acceptance: S criteria 6, 8, 9.
+  - Files: `researchFlow.test.ts`, `testUtil.ts`, `SPEC.md`
 
-### Checkpoint: Foundation
-- [x] `pnpm test` and `pnpm build` pass; structs round-trip; review with human.
+### Checkpoint B
+- [ ] `pnpm test` green; manual: a real search with your Brave key, inspect snippets in `state.json`; review with human.
 
-## Phase 2: I/O libraries and pure helpers
+## Phase C: Enrichment
 
-- [x] **T5: CLI args and env parsing** (M)
-  - Acceptance: `new --query ... [--slug]` and `resume <slug>`, the four param flags (kebab-case), unknown flags and missing subcommand/args fail with usage; env parsed into `Env`; resume flags override the saved config.
-  - Verify: tests for each subcommand, repeated `--query`, bad numbers, and unknown flags.
-  - Files: `src/lib/cli.ts` + test
-  - Deps: T3
+- [ ] **C1: Config.** Add `enrich` (default true; `--enrich`/`--no-enrich`) and `maxBackgroundWords` (default 200; `--max-background-words`). `Command` overrides must allow booleans.
+  - Acceptance: E criterion 6; resume override works.
+  - Files: `Config.ts`, `Command.ts`, tests
+- [ ] **C2: Finding + state v3.** `Finding.background: string`; state version 3 rejects older files.
+  - Acceptance: E criterion 7 (struct part); old files rejected.
+  - Files: `Finding.ts`, `ResearchState.ts`, `testUtil.ts`, tests
+- [ ] **C3: Summarize prompt and parse.** With `enrich` the prompt adds the background rules and the reply requires `background`; without it, the V1 shape and `background: ""`. `parentSummary` stays the summary only.
+  - Acceptance: E criteria 1, 2, 3, 7.
+  - Files: `prompt.ts`, `SummarizeNode.ts`, `EnqueueNode.ts` (check only), tests
+- [ ] **C4: Report notes.** `findingToItem` emits labelled summary and background blocks; final and partial prompts require labelled background passages ("Background (model knowledge, not sourced):") inside relevant sections; map-reduce keeps the separation.
+  - Acceptance: E criteria 4, 5.
+  - Files: `prompt.ts`, `mapReduce.ts`, `ReportNode.ts`, tests
+- [ ] **C5: Integration.** Flow tests with enrich on and off; docs; fold E into `SPEC.md` and mark all three deltas `Status: implemented`.
+  - Acceptance: E criterion 8; whole suite passes.
+  - Files: `researchFlow.test.ts`, `SPEC.md`, `SPEC-*.md`
 
-- [x] **T6: Brave client** (S)
-  - Acceptance: `braveSearch(env, query, topK, fetchFn)` calls the correct URL, `count`, and `X-Subscription-Token`; maps `web.results` to `SearchResult[]` via `parse`; HTTP error or malformed body throws with a trace that excludes the API key.
-  - Verify: stub-fetch tests for success, an HTTP 500, a malformed body, zero results.
-  - Files: `src/lib/brave.ts` + test
-  - Deps: T2, T3
-
-- [x] **T7: LLM client** (S)
-  - Acceptance: `chat(env, messages, fetchFn)` posts to `{baseUrl}/chat/completions` with bearer auth and returns the content string; HTTP error or missing content throws; the key is never logged.
-  - Verify: stub-fetch tests: success, HTTP 429, an empty choices array.
-  - Files: `src/lib/llm.ts` + test
-  - Deps: T3
-
-- [x] **T8: Summarize prompt and response parsing** (M)
-  - Acceptance: `buildSummaryPrompt` omits the parent section for the first query, includes parent query and summary otherwise, includes the numbered results, the full explored list, the word and query limits; `parseSummaryResponse` handles plain and fenced JSON, rejects non-JSON or a wrong shape.
-  - Verify: unit tests for both prompt variants (string contains/not-contains) and response parsing.
-  - Files: `src/lib/prompt.ts` + test
-  - Deps: T2
-
-- [x] **T9: Review file render/parse and wait for `done`** (M)
-  - Acceptance: `renderReviewFile` matches the spec format (comment header, explored as `#` lines, recommended as plain lines); `parseReviewFile` ignores `#` and blank lines and trims; `waitForDone(ask)` loops until `done` (case-insensitive, trimmed) using an injected `ask` function; the console message matches the spec.
-  - Verify: tests for round-trip, edits, empty list, comments only, `Done`/` done `/other-then-done.
-  - Files: `src/lib/review.ts` + test; readline wiring in `src/lib/cli.ts`
-  - Deps: T2
-
-### Checkpoint: I/O libraries
-- [x] All lib tests pass with stubs; no network used; review with human.
-
-## Phase 3: Report logic
-
-- [x] **T10: Word and token estimation, budget** (XS)
-  - Acceptance: `countWords`, `estimateTokens = ceil(words × 1.5)`, `inputBudget(contextTokens, maxFinalReportWords)` with the 1000 overhead constant.
-  - Verify: unit tests, including multi-space, newline and empty input.
-  - Files: `src/lib/tokens.ts` + test
-  - Deps: T1
-
-- [x] **T11: Batching and map-reduce driver** (M)
-  - Acceptance: `batchByBudget` packs in order; a finding bigger than the budget fails; `reduceToReport(items, budget, llm)` makes a single call when it fits, otherwise map, then merge/repeat; a round that does not shrink fails loudly.
-  - Verify: tests with a fake `llm`: single-call path, multi-batch path (call counts and order), non-shrinking fake throws, oversized item throws.
-  - Files: `src/lib/mapReduce.ts` + test; report prompts in `src/lib/prompt.ts`
-  - Deps: T7, T8, T10
-
-- [x] **T12: Sources section renderer** (XS)
-  - Acceptance: `renderSources(findings)` gives `## Sources`, one subsection per finding in order, `- [title](url)` lines; a finding with no results is rendered without a crash.
-  - Verify: unit test with duplicate URLs across findings.
-  - Files: `src/lib/sources.ts` + test
-  - Deps: T2
-
-### Checkpoint: Report logic
-- [x] Single-call and map-reduce paths both covered; review with human.
-
-## Phase 4: Nodes
-
-- [x] **T13: InitNode** (M)
-  - Acceptance: new research builds state (queue = explored = initial queries, empty parents) and saves it; resume loads it; output action is `pick`/`review`/`finish` per state (`pendingReview` → `review`; queue empty or `done` → `finish`); a `done` state with an existing report prints its path and ends without API calls.
-  - Verify: node tests with a temp dir for each action.
-  - Files: `src/nodes/InitNode.ts` + test
-  - Deps: T4, T5
-
-- [x] **T14: PickQueryNode and SearchNode** (M)
-  - Acceptance: FIFO dequeue into `shared.current` (state is not saved here); Search calls Brave with `searchTopK` and stores results in `shared.results`.
-  - Verify: node tests with a stub fetch; PocketFlow typing works without `as`.
-  - Files: `src/nodes/{PickQueryNode,SearchNode}.ts` + tests
-  - Deps: T6, T13
-
-- [x] **T15: SummarizeNode** (M)
-  - Acceptance: builds the prompt (T8), calls the LLM, parses to `Finding`, appends it to `state.findings`, sets `pendingReview`, saves state. Malformed LLM output throws and leaves the previous state file valid.
-  - Verify: node tests with a stub LLM: success, malformed output; the saved JSON contains `pendingReview`.
-  - Files: `src/nodes/SummarizeNode.ts` + test
-  - Deps: T7, T8, T14
-
-- [x] **T16: ReviewQueriesNode** (M)
-  - Acceptance: writes `next-queries.txt`, prints the message, waits for `done` via the injected reader, parses the file into `shared.nextQueries`; works for a resumed `pendingReview` (uses the stored finding).
-  - Verify: node tests with a scripted reader that edits the file before answering.
-  - Files: `src/nodes/ReviewQueriesNode.ts` + test
-  - Deps: T9, T15
-
-- [x] **T17: EnqueueNode** (S)
-  - Acceptance: appends queue items with the parent query and summary, adds to explored (a duplicate is enqueued again), clears `pendingReview`, saves; returns `continue` or `finish` (an empty list stops even when the queue is non-empty).
-  - Verify: tests for duplicates, an empty list with a non-empty queue, and persisted state contents.
-  - Files: `src/nodes/EnqueueNode.ts` + test
-  - Deps: T16
-
-- [x] **T18: ReportNode** (M)
-  - Acceptance: chooses the single call or map-reduce from the token estimate; appends Sources; writes `report.md`; sets `status: "done"` and saves; the prompt states `maxFinalReportWords`.
-  - Verify: node tests with a stub LLM: fits (1 call), a tiny `LLM_CONTEXT_TOKENS` forces map-reduce; the report ends with Sources.
-  - Files: `src/nodes/ReportNode.ts` + test
-  - Deps: T11, T12, T17
-
-### Checkpoint: Nodes
-- [x] Every node has branch tests; build is clean; review with human.
-
-## Phase 5: Flow, entry, end-to-end
-
-- [x] **T19: Flow wiring and CLI entry** (M)
-  - Acceptance: `researchFlow` connects the nodes per the spec diagram (`continue` → Pick, `finish` → Report, `review` → ReviewQueries); `src/index.ts` parses args/env, builds `Shared`, runs the flow, prints the report path, and catches once with `errmsg` and a non-zero exit.
-  - Verify: `pnpm build`; `node dist/index.js` with no args prints usage and exits 1; missing env gives a clear error.
-  - Files: `src/flow/researchFlow.ts`, `src/index.ts`
-  - Deps: T13–T18
-
-- [x] **T20: Integration tests (stubbed network)** (M)
-  - Acceptance: the criteria in SPEC "Testing Strategy: Integration" pass: a 2-iteration run to a report, stop on an empty list, resume with and without `pendingReview`, a `done` resume makes no API calls, forced map-reduce, duplicates re-explored; resume after a simulated failure at each persisted boundary.
-  - Verify: `pnpm test`.
-  - Files: `src/flow/researchFlow.test.ts`, fixtures
-  - Deps: T19
-
-- [x] **T21: Manual smoke test and README usage** (S)
-  - Acceptance: with real keys, a 1-iteration run produces a sensible `report.md` with Sources; Ctrl-C then `resume` works. Usage and env documented in the SPEC Commands section (no new README unless asked).
-  - Verify: manual run recorded in the task notes; mark SPEC V1 done.
-  - Files: `SPEC.md` (touch-ups only)
-  - Deps: T20
-
-### Checkpoint: Complete
-- [x] All 11 + 8a SPEC success criteria met
-- [x] `pnpm test` and `pnpm build` pass
-- [x] Ready for review
+### Checkpoint C (final)
+- [ ] `pnpm test` and `pnpm build` pass; manual run with real keys, default (enrich on) and `--no-enrich`; review with human.

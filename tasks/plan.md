@@ -1,59 +1,48 @@
-# Implementation Plan: Researcher Agent — V1
+# Implementation Plan: Providers, Brave LLM Context, Enrichment
 
-Source spec: SPEC.md (approved). Tasks are tracked in `tasks/todo.md`.
+Sources: `SPEC-providers.md`, `SPEC-search-context.md`, `SPEC-enrichment.md` (all approved). Tasks are tracked in `tasks/todo.md`. The V1 plan is archived as `tasks/v1-plan.md` and `tasks/v1-todo.md`.
 
 ## Overview
 
-A CLI agent that explores research queries breadth-first with a human review step per iteration, persists state to `data/<slug>/state.json` after each step, and writes a final Markdown report (with a code-built Sources section, and map-reduce when summaries exceed the context budget). Built on the vendored PocketFlow, with `unhappy` error handling.
+Three independent deltas to the V1 agent, built in order: (A) multi-provider LLM calls, (B) Brave LLM Context search, (C) model-knowledge enrichment. Each ends with a checkpoint where the human reviews, and each leaves `pnpm test` green.
 
 ## Architecture Decisions
 
-- **Bottom-up by dependency:** structs → file/CLI/HTTP libs → pure report logic → nodes → flow → entry. Every layer is testable without the layers above it.
-- **Pure logic is separated from I/O:** prompt building, review-file render/parse, token estimation, batching and Sources rendering are pure functions with unit tests. Node code stays thin.
-- **I/O behind injectable seams:** `fetch` and the user-input reader are passed in (through `Env`/`Shared`), so integration tests run the whole flow with stubs and no network.
-- **State is the single persisted object** (`ResearchState`, version 1). Writes are atomic (temp file + rename). `pendingReview` gives a resume point after the expensive Brave and LLM calls.
-- **Tests:** `node:test` on tsc output in `dist/`. No new deps beyond `@types/node`.
-- **Report:** `ReportNode` decides single call vs. map-reduce using `lib/tokens.ts`. Sources are appended by code.
+- **A: protocols vs presets.** Three protocol files (`openaiChat`, `openaiResponses`, `anthropic`) under `src/lib/providers/`. A `registry.ts` holds presets (protocol + base URL + headers). `makeChat(env, fetchFn)` keeps its signature, so nodes and `mapReduce` are untouched.
+- **A: env parsing.** `Env.parse` resolves the provider, API style, headers, and output tokens once. Bad values fail at startup before any API call.
+- **A: secrets.** Header values are never put in traces. The Copilot headers live in one constant block.
+- **B: struct change drives the rest.** `SearchResult` becomes `{title, url, snippets}`. `ResearchState.version` bumps 1 → 2 so old files are rejected with a clear message. Snippets are kept in findings (audit).
+- **B: budget.** The `InitNode` startup check also covers `maxContextTokens` plus summary words against `LLM_CONTEXT_TOKENS`.
+- **C: Config grows.** `enrich` (bool, default true), `maxBackgroundWords` (default 200). `Finding.background`. State version bumps 2 → 3. Only `summary` flows to `parentSummary`.
+- **C: report.** Notes carry labelled summary and background blocks, so the token estimate, map-reduce and final prompt all see them.
+- Defensive style from AGENTS.md applies throughout: `unhappy`, classes with `new()`/`parse()`, no `any`/`as`, guard clauses.
 
 ## Dependency Graph
 
 ```
-T1 toolchain
- └─ T2 simple structs ─┬─ T3 state structs ─ T4 store
-                       ├─ T5 cli/env
-                       ├─ T6 brave ┐
-                       ├─ T7 llm   ├─ T8 prompts ─┐
-                       └─ T9 review file         │
-                       T10 tokens ─ T11 mapReduce ─ T12 sources
-                                                   │
- nodes: T13 Init, T14 Pick+Search, T15 Summarize, T16 Review, T17 Enqueue, T18 Report
- T19 flow + index.ts ─ T20 integration tests ─ T21 docs/smoke
+A1 Env fields ─ A2 openaiChat ─ A3 registry+llm.ts ─┬─ A4 openaiResponses
+                                                    ├─ A5 anthropic
+                                                    └─ A6 presets+ghcp+headers ─ A7 startup errors/docs
+B1 Config (maxContextTokens, range) ─ B2 SearchResult+state v2 ─ B3 brave.ts ─ B4 prompt+budget ─ B5 integration
+C1 Config (enrich, words) ─ C2 Finding+state v3 ─ C3 summarize prompt/parse ─ C4 report notes+map-reduce ─ C5 integration
 ```
 
-Parallelizable after T3: T5, T6, T7, T9, T10 are independent of each other.
-
-## Task List
-
-See `tasks/todo.md` for the full checklist with acceptance criteria and verification per task.
-
-### Phase 1: Foundation (T1–T4)
-### Phase 2: I/O libraries and pure helpers (T5–T9)
-### Phase 3: Report logic (T10–T12)
-### Phase 4: Nodes (T13–T18)
-### Phase 5: Flow, entry, end-to-end (T19–T21)
+A4, A5 and A6 are independent after A3. B and C are sequential (they share structs and prompts).
 
 ## Risks and Mitigations
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| TypeScript 7 (`tsc` native preview) behaves differently with `node:test` types or `nodenext` | Med | T1 proves the toolchain with a trivial passing test before anything else |
-| `pocketflow.ts` is vendored with loose typing (`exec`/`post` take `unknown`); shared-state typing may be awkward | Med | Nodes narrow `prepRes`/`execRes` through struct `parse`; no `as` (spec rule). Prove in T14 (the first node) |
-| `exactOptionalPropertyTypes` + the `new()` pattern with `undefined` fields makes field types verbose | Low | Fields are `T \| undefined` as in AGENTS.md; `parse` returns fully set instances |
-| LLM returns non-JSON or fenced JSON | Med | Parser strips a single ```json fence, then `JSON.parse` in `attemptSync`; otherwise fail loudly (spec criterion 10) |
-| Resume correctness, since `PickQueryNode` mutates memory only | High | T13/T20 tests kill and resume at each persisted boundary |
-| Map-reduce infinite loop or no shrink | Med | The no-shrink check fails loudly (T11 test) |
-| Token estimate too optimistic for non-English text | Low | The 1.5 tokens/word constant is conservative; tunable later |
+| Responses API reply shape differs from the assumption | Med | Verify against provider docs in A4 before coding; test with a realistic fixture |
+| Copilot headers or auth stop working | Med | `LLM_EXTRA_HEADERS` override; risk accepted by the user |
+| Large snippets blow the model context | High | `maxContextTokens` plus the startup budget check (B4) |
+| Many existing tests encode the old `SearchResult`/`Finding` shapes | Med | Update test helpers (`testUtil.ts`) in the first task of each struct change |
+| LLM omits `background` | Low | Strict parse with a clear error (no silent default) |
 
-## Open Questions
+## Task List
 
-None blocking. Assumptions recorded in SPEC.md (constants, Sources not counted against the word limit, user-supplied `LLM_CONTEXT_TOKENS`).
+See `tasks/todo.md`.
+
+### Phase A: Providers (A1–A7), checkpoint A
+### Phase B: Brave LLM Context (B1–B5), checkpoint B
+### Phase C: Enrichment (C1–C5), checkpoint C
