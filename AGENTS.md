@@ -7,16 +7,16 @@ A TypeScript CLI agent that does iterative web research with a human in the loop
 ## How it works
 
 1. `new --query "..." [--slug s]` starts a run. `resume <slug>` continues one.
-2. Per query: Brave LLM Context search (`/res/v1/llm/context`), then an LLM summary, optional model-knowledge background (kept separate and labelled "not sourced"), and recommended sub-queries.
+2. Per query: an LLM decompose step first splits a compound query into sub-queries (reviewed by the user, never searched itself); then Brave LLM Context search (`/res/v1/llm/context`), then an LLM summary, optional model-knowledge background (kept separate and labelled "not sourced"), and recommended sub-queries.
 3. Order: depth-first by default (new queries go to the front of the queue); `new --breadth-first` makes it FIFO. The order is saved in the config and fixed for the run.
 4. Review step: the user sees the current query and its summary (first 100 words), edits `data/<slug>/next-queries.conf` (`#` lines are comments), then answers `done` (use the file), `stop` (add no queries from this one; the queue is still explored) or `end` (drop the queue and write the report now). Input is case-insensitive.
-5. State is saved to `data/<slug>/state.json` after each step, so any run can resume after a crash. State version is 4; older files are rejected, not migrated.
+5. State is saved to `data/<slug>/state.json` after each step, so any run can resume after a crash. State version is 5; older files are rejected, not migrated.
 6. The report uses map-reduce when findings exceed the context budget.
 
 ## Layout
 
 - `src/index.ts`: entry point. `src/flow/researchFlow.ts`: PocketFlow graph.
-- `src/node/`: flow nodes (Init, Search, Summarize, ReviewQueries, Enqueue, Report). `src/node/testUtil.ts`: shared test stubs.
+- `src/node/`: flow nodes (Init, Decompose, ReviewSubQueries, EnqueueSubQueries, Search, Summarize, ReviewQueries, Enqueue, Report). `src/node/testUtil.ts`: shared test stubs.
 - `src/struct/`: data classes (`Config`, `Env`, `Command`, `ResearchState`, `Shared`, ...). Defaults and ranges live in `Config.ts`; `USAGE` lives in `Command.ts`.
 - `src/lib/`: `llm.ts`, `brave.ts`, `prompt.ts`, `review.ts`, `store.ts`, `providers/` (protocols `openaiChat`, `openaiResponses`, `anthropic`; presets in `registry.ts`).
 - `src/lib/pocketflow.ts`: vendored. **Do not edit.**
@@ -25,7 +25,7 @@ A TypeScript CLI agent that does iterative web research with a human in the loop
 ## Configuration
 
 - Provider settings come from env only and are never stored in state: required `BRAVE_API_KEY`, `LLM_API_KEY`, `LLM_MODEL`, `LLM_CONTEXT_TOKENS`; optional `LLM_PROVIDER` (`openai` default, `openrouter`, `anthropic`, `ghcp`), `LLM_API_STYLE`, `LLM_BASE_URL`, `LLM_MAX_OUTPUT_TOKENS`, `LLM_EXTRA_HEADERS`.
-- Defaults are tuned for a 1M-context model: `searchTopK` 20, `maxContextTokens` 32768, `maxSummaryWords` 700, `maxRecommendedQueries` 5, `maxFinalReportWords` 4500, `maxBackgroundWords` 200, `enrich` on, `breadthFirst` off (depth-first; set per run with `new --breadth-first`, not an env var). Startup fails if the model context is too small (34,818 tokens needed with defaults). When changing a default, update `Config.ts`, `USAGE`, `README.md`, `SPEC.md` and tests together.
+- Defaults are tuned for a 1M-context model: `searchTopK` 20, `maxContextTokens` 32768, `maxSummaryWords` 700, `maxRecommendedQueries` 5, `maxFinalReportWords` 4500, `maxBackgroundWords` 200, `maxSubQueries` 10, `enrich` on, `decompose` on, `breadthFirst` off (depth-first; set per run with `new --breadth-first`, not an env var). Startup fails if the model context is too small (34,818 tokens needed with defaults). When changing a default, update `Config.ts`, `USAGE`, `README.md`, `SPEC.md` and tests together.
 
 ## Commands
 

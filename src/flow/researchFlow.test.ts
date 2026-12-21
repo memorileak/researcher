@@ -203,10 +203,18 @@ test("flow: resume from a saved pendingReview skips search and LLM summary", asy
     const state = startState("s", ["a"]);
     state.queue = [];
     const p = PendingReview.new();
-    p.item = QueueItem.parse({query: "a", parentQuery: "", parentSummary: ""});
+    p.item = QueueItem.parse({
+      query: "a",
+      parentQuery: "",
+      parentSummary: "",
+      rootQuery: "a",
+      decomposed: false,
+      splitFrom: "",
+    });
     p.finding = Finding.parse({
       query: "a",
       parentQuery: "",
+      rootQuery: "a",
       summary: "saved summary",
       background: "",
       results: [{title: "T", url: "https://u", snippets: []}],
@@ -251,6 +259,7 @@ test("flow: a done research without a report regenerates it", async () => {
       Finding.parse({
         query: "a",
         parentQuery: "",
+        rootQuery: "a",
         summary: "s",
         background: "",
         results: [],
@@ -581,5 +590,255 @@ test("flow: resume keeps the order saved at the start of the run", async () => {
     const ask = scriptedAsk(dir, "s", async () => {});
     await run(dir, ["resume", "s"], stub, ask);
     assert.deepEqual(stub.braveQueries, ["P", "Q", "p1"]);
+  });
+});
+
+// ---- Decomposition ----
+const COMPOUND = "C: one, two, three";
+const SUBS = ["s1", "s2", "s3"];
+const FOLLOW: Record<string, string[]> = {
+  s1: ["f1"],
+  s2: ["f2"],
+  s3: ["f3"],
+};
+
+function splitLlm(prompt: string): string {
+  if (!prompt.includes("Current query:")) {
+    return "REPORT BODY";
+  }
+  const q = /Current query: (.+)/.exec(prompt)?.[1] ?? "";
+  return summaryReply(`summary of ${q}`, FOLLOW[q] ?? []);
+}
+
+function splitDecompose(prompt: string): string {
+  const q = /^Query: (.+)$/m.exec(prompt)?.[1] ?? "";
+  if (q === COMPOUND) {
+    return JSON.stringify({atomic: false, subQueries: SUBS});
+  }
+  return '{"atomic":true,"subQueries":[]}';
+}
+
+test("flow: a compound root is split, never searched, and sub-queries are explored depth-first", async () => {
+  await withTmp(async (dir) => {
+    const stub = stubFetch(splitLlm, splitDecompose);
+    const ask = scriptedAsk(dir, "s", async () => {});
+    await run(dir, ["new", "--query", COMPOUND, "--slug", "s"], stub, ask);
+
+    assert.deepEqual(stub.braveQueries, ["s1", "f1", "s2", "f2", "s3", "f3"]);
+    // compound once, then only the follow-ups (sub-queries are never split again)
+    assert.equal(stub.decomposePrompts.length, 4);
+    assert.match(stub.decomposePrompts[0] ?? "", new RegExp(COMPOUND));
+    const saved = await loadState(dir, "s");
+    assert.equal(saved.status, "done");
+    assert.equal(saved.pendingDecomposition, undefined);
+    assert.equal(saved.findings?.length, 6);
+    assert.ok(saved.findings?.every((f) => f.rootQuery === COMPOUND));
+  });
+});
+
+test("flow: sub-queries are explored breadth-first with --breadth-first", async () => {
+  await withTmp(async (dir) => {
+    const stub = stubFetch(splitLlm, splitDecompose);
+    const ask = scriptedAsk(dir, "s", async () => {});
+    await run(
+      dir,
+      ["new", "--query", COMPOUND, "--slug", "s", "--breadth-first"],
+      stub,
+      ask,
+    );
+    assert.deepEqual(stub.braveQueries, ["s1", "s2", "s3", "f1", "f2", "f3"]);
+  });
+});
+
+test("flow: prompts of sub-queries and their follow-ups carry the original question", async () => {
+  await withTmp(async (dir) => {
+    const stub = stubFetch(splitLlm, splitDecompose);
+    const ask = scriptedAsk(dir, "s", async () => {});
+    await run(dir, ["new", "--query", COMPOUND, "--slug", "s"], stub, ask);
+
+    const s1 = stub.llmPrompts.find((p) => p.includes("Current query: s1"));
+    assert.match(s1 ?? "", /part of the research question: C: one/);
+    assert.doesNotMatch(s1 ?? "", /split from/);
+    assert.match(s1 ?? "", /no parent/);
+    const f1 = stub.llmPrompts.find((p) => p.includes("Current query: f1"));
+    assert.match(f1 ?? "", /part of the research question: C: one/);
+    assert.match(f1 ?? "", /Parent query: s1/);
+  });
+});
+
+test("flow: the edited sub-query list is used", async () => {
+  await withTmp(async (dir) => {
+    const stub = stubFetch(splitLlm, splitDecompose);
+    const ask: AskFn = async (prompt) => {
+      if (prompt.startsWith("Compound query:")) {
+        await writeFile(reviewPath(dir, "s"), "s2\ns9\n");
+      }
+      return "done";
+    };
+    await run(dir, ["new", "--query", COMPOUND, "--slug", "s"], stub, ask);
+    assert.deepEqual(stub.braveQueries.slice(0, 3), ["s2", "f2", "s9"]);
+    assert.ok(!stub.braveQueries.includes("s1"));
+  });
+});
+
+test("flow: crash during the sub-query review resumes there without another decompose call", async () => {
+  await withTmp(async (dir) => {
+    const stub = stubFetch(splitLlm, splitDecompose);
+    const crash: AskFn = async () => {
+      throw new Error("interrupted");
+    };
+    await assert.rejects(
+      () => run(dir, ["new", "--query", COMPOUND, "--slug", "s"], stub, crash),
+      /interrupted/,
+    );
+    const mid = await loadState(dir, "s");
+    assert.deepEqual(mid.pendingDecomposition?.subQueries, SUBS);
+    assert.equal(mid.queue?.length, 0);
+    assert.equal(stub.braveQueries.length, 0);
+    assert.equal(stub.decomposePrompts.length, 1);
+
+    await run(
+      dir,
+      ["resume", "s"],
+      stub,
+      scriptedAsk(dir, "s", async () => {}),
+    );
+    assert.deepEqual(stub.braveQueries, ["s1", "f1", "s2", "f2", "s3", "f3"]);
+    assert.equal(stub.decomposePrompts.length, 4);
+    assert.equal((await loadState(dir, "s")).status, "done");
+  });
+});
+
+test("flow: --no-decompose never calls the decompose LLM", async () => {
+  await withTmp(async (dir) => {
+    const stub = stubFetch(splitLlm, splitDecompose);
+    const ask = scriptedAsk(dir, "s", async () => {});
+    await run(
+      dir,
+      ["new", "--query", COMPOUND, "--slug", "s", "--no-decompose"],
+      stub,
+      ask,
+    );
+    assert.equal(stub.decomposePrompts.length, 0);
+    assert.deepEqual(stub.braveQueries, [COMPOUND]);
+  });
+});
+
+test("flow: stop on the only compound root fails the report with 'No findings to report' and leaves valid state", async () => {
+  await withTmp(async (dir) => {
+    const stub = stubFetch(splitLlm, splitDecompose);
+    const ask: AskFn = async (prompt) =>
+      prompt.startsWith("Compound query:") ? "stop" : "done";
+    await assert.rejects(
+      () => run(dir, ["new", "--query", COMPOUND, "--slug", "s"], stub, ask),
+      /No findings to report/,
+    );
+    assert.equal(stub.braveQueries.length, 0);
+    const saved = await loadState(dir, "s");
+    assert.equal(saved.status, "reporting");
+    assert.equal(saved.queue?.length, 0);
+    assert.equal(saved.pendingDecomposition, undefined);
+  });
+});
+
+function reportPrompts(stub: Stub): string[] {
+  return stub.llmPrompts.filter((p) => p.includes("research notes"));
+}
+
+test("flow: the report prompt lists the original question with all findings grouped under it", async () => {
+  await withTmp(async (dir) => {
+    const stub = stubFetch(splitLlm, splitDecompose);
+    const ask = scriptedAsk(dir, "s", async () => {});
+    await run(dir, ["new", "--query", COMPOUND, "--slug", "s"], stub, ask);
+
+    const prompts = reportPrompts(stub);
+    assert.equal(prompts.length, 1);
+    const p = prompts[0] ?? "";
+    assert.match(
+      p,
+      new RegExp(
+        `Original question:\\n<original_questions>\\n1\\. ${COMPOUND}`,
+      ),
+    );
+    const group = `## Notes for the original question: ${COMPOUND}`;
+    assert.equal(p.split(group).length, 2);
+    const order = ["s1", "f1", "s2", "f2", "s3", "f3"].map((q) =>
+      p.indexOf(`### ${q}\n`),
+    );
+    assert.ok(order.every((i) => i > p.indexOf(group)));
+    assert.deepEqual(
+      order,
+      [...order].sort((x, y) => x - y),
+    );
+  });
+});
+
+test("flow: several roots are grouped per root in command-line order", async () => {
+  await withTmp(async (dir) => {
+    const stub = stubFetch(splitLlm, splitDecompose);
+    const ask = scriptedAsk(dir, "s", async () => {});
+    await run(
+      dir,
+      ["new", "--query", COMPOUND, "--query", "plain", "--slug", "s"],
+      stub,
+      ask,
+    );
+    const p = reportPrompts(stub)[0] ?? "";
+    assert.match(
+      p,
+      new RegExp(
+        `Original questions:\\n<original_questions>\\n1\\. ${COMPOUND}\\n2\\. plain`,
+      ),
+    );
+    const a = p.indexOf(`## Notes for the original question: ${COMPOUND}`);
+    const b = p.indexOf("## Notes for the original question: plain");
+    assert.ok(a > 0 && b > a);
+    assert.ok(p.indexOf("### plain\n") > b);
+    assert.ok(p.indexOf("### f3\n") < b);
+  });
+});
+
+test("flow: a tiny context forces map-reduce on a decomposed run and keeps the questions", async () => {
+  await withTmp(async (dir) => {
+    const long = Array.from({length: 200}, () => "w").join(" ");
+    const llmLong = (prompt: string): string => {
+      if (prompt.includes("Current query:")) {
+        const q = /Current query: (.+)/.exec(prompt)?.[1] ?? "";
+        return summaryReply(`${q} ${long}`, FOLLOW[q] ?? []);
+      }
+      return prompt.includes("condensing") ? "short" : "REPORT BODY";
+    };
+    const stub = stubFetch(llmLong, splitDecompose);
+    const ask = scriptedAsk(dir, "s", async () => {});
+    await run(
+      dir,
+      [
+        "new",
+        "--query",
+        COMPOUND,
+        "--slug",
+        "s",
+        "--max-context-tokens",
+        "1024",
+        "--max-summary-words",
+        "10",
+        "--max-final-report-words",
+        "10",
+      ],
+      stub,
+      ask,
+      2100,
+    );
+    const maps = stub.llmPrompts.filter((p) => p.includes("condensing"));
+    assert.ok(maps.length >= 2, `maps=${maps.length}`);
+    for (const p of reportPrompts(stub)) {
+      assert.match(
+        p,
+        new RegExp(
+          `Original question:\\n<original_questions>\\n1\\. ${COMPOUND}`,
+        ),
+      );
+    }
+    assert.match(await readFile(reportPath(dir, "s"), "utf8"), /^REPORT BODY/);
   });
 });

@@ -30,7 +30,7 @@ export class EnqueueNode extends Node<Shared> {
     trc.push("parent", item.query);
 
     const added = shared.nextQueries.map((q) =>
-      toQueueItem(q, item.query, finding.summary),
+      toQueueItem(q, item, finding.summary),
     );
     if (needConfig(state).breadthFirst === true) {
       queue.push(...added);
@@ -52,8 +52,15 @@ export class EnqueueNode extends Node<Shared> {
 
 function toQueueItem(
   query: string,
-  parentQuery: string | undefined,
+  parent: QueueItem,
   parentSummary: string | undefined,
 ): QueueItem {
-  return QueueItem.parse({query, parentQuery, parentSummary});
+  return QueueItem.parse({
+    query,
+    parentQuery: parent.query,
+    parentSummary,
+    rootQuery: parent.rootQuery,
+    decomposed: false,
+    splitFrom: "",
+  });
 }

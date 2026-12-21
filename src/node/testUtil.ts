@@ -30,11 +30,22 @@ export type Stub = {
   fetchFn: FetchFn;
   braveQueries: string[];
   llmPrompts: string[];
+  decomposePrompts: string[];
 };
 
-export function stubFetch(llmReply: (prompt: string) => string): Stub {
+export const ATOMIC_REPLY = '{"atomic":true,"subQueries":[]}';
+
+function isDecomposePrompt(prompt: string): boolean {
+  return prompt.includes('{"atomic": boolean, "subQueries": string[]}');
+}
+
+export function stubFetch(
+  llmReply: (prompt: string) => string,
+  decomposeReply: (prompt: string) => string = () => ATOMIC_REPLY,
+): Stub {
   const braveQueries: string[] = [];
   const llmPrompts: string[] = [];
+  const decomposePrompts: string[] = [];
   const fetchFn: FetchFn = async (input, init) => {
     const url = new URL(String(input));
     if (url.hostname === "api.search.brave.com") {
@@ -54,10 +65,12 @@ export function stubFetch(llmReply: (prompt: string) => string): Stub {
     }
     const body: unknown = JSON.parse(String(init?.body));
     const prompt = readPrompt(body);
-    llmPrompts.push(prompt);
-    return json({choices: [{message: {content: llmReply(prompt)}}]});
+    const reply = isDecomposePrompt(prompt)
+      ? (decomposePrompts.push(prompt), decomposeReply(prompt))
+      : (llmPrompts.push(prompt), llmReply(prompt));
+    return json({choices: [{message: {content: reply}}]});
   };
-  return {fetchFn, braveQueries, llmPrompts};
+  return {fetchFn, braveQueries, llmPrompts, decomposePrompts};
 }
 
 function readPrompt(body: unknown): string {

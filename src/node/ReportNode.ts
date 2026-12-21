@@ -2,7 +2,7 @@ import {assert, attempt, Trace} from "unhappy";
 import {makeChat} from "../lib/llm.js";
 import {reduceToReport} from "../lib/mapReduce.js";
 import {Node} from "../lib/pocketflow.js";
-import {findingToItem} from "../lib/prompt.js";
+import {findingToItem, reportQuestions} from "../lib/prompt.js";
 import {
   needBaseDir,
   needConfig,
@@ -36,10 +36,12 @@ export class ReportNode extends Node<Shared> {
     const maxWords = needConfig(state).maxFinalReportWords;
     assert(maxWords !== undefined, fmsg("No maxFinalReportWords"));
     assert(env.llmContextTokens !== undefined, fmsg("No context tokens"));
+    const findings = needFindings(state);
+    assert(findings.length > 0, fmsg("No findings to report"));
 
     return {
       chat: makeChat(env, needFetch(shared)),
-      findings: needFindings(state),
+      findings,
       budget: inputBudget(env.llmContextTokens, maxWords),
       maxWords,
       file: reportPath(needBaseDir(shared), needSlug(state)),
@@ -54,6 +56,7 @@ export class ReportNode extends Node<Shared> {
 
     const body = await attempt(fmsg("Generate report", trc), () =>
       reduceToReport({
+        questions: reportQuestions(prep.findings),
         items: prep.findings.map(findingToItem),
         budget: prep.budget,
         maxWords: prep.maxWords,

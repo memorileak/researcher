@@ -5,6 +5,7 @@ import {SearchResult} from "./SearchResult.js";
 export class Finding {
   query: string | undefined;
   parentQuery: string | undefined;
+  rootQuery: string | undefined;
   summary: string | undefined;
   background: string | undefined;
   results: SearchResult[] | undefined;
@@ -14,6 +15,7 @@ export class Finding {
     const o = new Finding();
     o.query = undefined;
     o.parentQuery = undefined;
+    o.rootQuery = undefined;
     o.summary = undefined;
     o.background = undefined;
     o.results = undefined;
@@ -28,10 +30,11 @@ export class Finding {
     trc.push("raw", raw);
     const rec = asRecord(raw, fmsg, trc);
 
-    const {query, parentQuery, summary, background} = rec;
+    const {query, parentQuery, rootQuery, summary, background} = rec;
     const {results, recommendedQueries} = rec;
     assert(isNonEmptyString(query), fmsg("Invalid query", trc));
     assert(typeof parentQuery === "string", fmsg("Invalid parentQuery", trc));
+    assert(isNonEmptyString(rootQuery), fmsg("Invalid rootQuery", trc));
     assert(typeof summary === "string", fmsg("Invalid summary", trc));
     assert(typeof background === "string", fmsg("Invalid background", trc));
     assert(Array.isArray(results), fmsg("Invalid results", trc));
@@ -43,6 +46,7 @@ export class Finding {
     const o = Finding.new();
     o.query = query;
     o.parentQuery = parentQuery;
+    o.rootQuery = rootQuery;
     o.summary = summary;
     o.background = background;
     o.results = results.map((r: unknown, i: number) =>

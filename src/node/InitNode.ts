@@ -98,6 +98,9 @@ async function nextAction(
   if (state.pendingReview !== undefined) {
     return "review";
   }
+  if (state.pendingDecomposition !== undefined) {
+    return "review-split";
+  }
   if (needQueue(state).length === 0) {
     return "finish";
   }

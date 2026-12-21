@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {test} from "node:test";
 import {Config} from "./Config.js";
 import {Finding} from "./Finding.js";
+import {PendingDecomposition} from "./PendingDecomposition.js";
 import {QueueItem} from "./QueueItem.js";
 import {SearchResult} from "./SearchResult.js";
 
@@ -9,11 +10,13 @@ test("Config.new has every field present and undefined", () => {
   const c = Config.new();
   assert.deepEqual(Object.keys(c).sort(), [
     "breadthFirst",
+    "decompose",
     "enrich",
     "maxBackgroundWords",
     "maxContextTokens",
     "maxFinalReportWords",
     "maxRecommendedQueries",
+    "maxSubQueries",
     "maxSummaryWords",
     "searchTopK",
   ]);
@@ -48,22 +51,51 @@ test("Config.parse rejects non-objects", () => {
 });
 
 test("QueueItem.parse accepts empty parents (first query)", () => {
-  const q = QueueItem.parse({query: "a", parentQuery: "", parentSummary: ""});
+  const q = QueueItem.parse({
+    query: "a",
+    parentQuery: "",
+    parentSummary: "",
+    rootQuery: "a",
+    decomposed: false,
+    splitFrom: "",
+  });
   assert.equal(q.query, "a");
   assert.equal(q.parentQuery, "");
 });
 
 test("QueueItem.parse rejects blank query and missing parents", () => {
   assert.throws(
-    () => QueueItem.parse({query: " ", parentQuery: "", parentSummary: ""}),
+    () =>
+      QueueItem.parse({
+        query: " ",
+        parentQuery: "",
+        parentSummary: "",
+        rootQuery: "a",
+        decomposed: false,
+        splitFrom: "",
+      }),
     /Invalid query/,
   );
   assert.throws(
-    () => QueueItem.parse({query: "a", parentSummary: ""}),
+    () =>
+      QueueItem.parse({
+        query: "a",
+        parentSummary: "",
+        rootQuery: "a",
+        decomposed: false,
+        splitFrom: "",
+      }),
     /Invalid parentQuery/,
   );
   assert.throws(
-    () => QueueItem.parse({query: "a", parentQuery: ""}),
+    () =>
+      QueueItem.parse({
+        query: "a",
+        parentQuery: "",
+        rootQuery: "a",
+        decomposed: false,
+        splitFrom: "",
+      }),
     /Invalid parentSummary/,
   );
 });
@@ -89,6 +121,7 @@ test("Finding.parse parses nested results and reports the index on error", () =>
   const good = {
     query: "q",
     parentQuery: "",
+    rootQuery: "q",
     summary: "s",
     background: "b",
     results: [{title: "t", url: "https://x", snippets: ["d"]}],
@@ -119,5 +152,85 @@ test("Config.parse enforces searchTopK and maxContextTokens ranges", () => {
   assert.throws(
     () => Config.parse({maxContextTokens: 32769}),
     /maxContextTokens/,
+  );
+});
+
+test("Config.parse defaults maxSubQueries to 10 and decompose to true", () => {
+  const c = Config.defaults();
+  assert.equal(c.maxSubQueries, 10);
+  assert.equal(c.decompose, true);
+  assert.equal(Config.parse({maxSubQueries: 3}).maxSubQueries, 3);
+  assert.equal(Config.parse({decompose: false}).decompose, false);
+});
+
+test("Config.parse rejects bad maxSubQueries and decompose", () => {
+  assert.throws(() => Config.parse({maxSubQueries: 0}), /maxSubQueries/);
+  assert.throws(() => Config.parse({maxSubQueries: 1.5}), /maxSubQueries/);
+  assert.throws(() => Config.parse({decompose: "yes"}), /decompose/);
+});
+
+test("QueueItem.parse rejects missing rootQuery, decomposed and splitFrom", () => {
+  const good = {
+    query: "a",
+    parentQuery: "",
+    parentSummary: "",
+    rootQuery: "a",
+    decomposed: false,
+    splitFrom: "",
+  };
+  const q = QueueItem.parse(good);
+  assert.equal(q.rootQuery, "a");
+  assert.equal(q.decomposed, false);
+  assert.equal(q.splitFrom, "");
+  assert.throws(
+    () => QueueItem.parse({...good, rootQuery: " "}),
+    /Invalid rootQuery/,
+  );
+  assert.throws(
+    () => QueueItem.parse({...good, decomposed: "no"}),
+    /Invalid decomposed/,
+  );
+  assert.throws(
+    () => QueueItem.parse({...good, splitFrom: undefined}),
+    /Invalid splitFrom/,
+  );
+});
+
+test("Finding.parse rejects a missing rootQuery", () => {
+  const good = {
+    query: "q",
+    parentQuery: "",
+    rootQuery: "q",
+    summary: "s",
+    background: "",
+    results: [],
+    recommendedQueries: [],
+  };
+  assert.equal(Finding.parse(good).rootQuery, "q");
+  assert.throws(
+    () => Finding.parse({...good, rootQuery: undefined}),
+    /Invalid rootQuery/,
+  );
+});
+
+test("PendingDecomposition.parse checks item and subQueries", () => {
+  const item = {
+    query: "a",
+    parentQuery: "",
+    parentSummary: "",
+    rootQuery: "a",
+    decomposed: false,
+    splitFrom: "",
+  };
+  const p = PendingDecomposition.parse({item, subQueries: ["x", "y"]});
+  assert.equal(p.item?.query, "a");
+  assert.deepEqual(p.subQueries, ["x", "y"]);
+  assert.throws(
+    () => PendingDecomposition.parse({item, subQueries: [1]}),
+    /Invalid subQueries/,
+  );
+  assert.throws(
+    () => PendingDecomposition.parse({item: {query: "a"}, subQueries: []}),
+    /QueueItem.parse/,
   );
 });

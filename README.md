@@ -1,6 +1,6 @@
 # Researcher
 
-A CLI agent that explores research queries depth-first by default (breadth-first with `--breadth-first`). Each round it searches Brave, has an LLM summarise the results and suggest sub-queries, and lets you edit that list before continuing. It ends with a Markdown report plus a Sources section.
+A CLI agent that explores research queries depth-first by default (breadth-first with `--breadth-first`). Each round it searches Brave, has an LLM summarise the results and suggest sub-queries, and lets you edit that list before continuing. Compound queries are first split into focused sub-queries. It ends with a Markdown report that answers your original queries, plus a Sources section.
 
 ```sh
 pnpm build
@@ -15,6 +15,10 @@ Per round the agent shows the current query, the first 100 words of its summary 
 - `end`: end the research. The file is ignored, the whole queue is dropped, and the report is written now from the findings so far.
 
 Order: depth-first (default) explores the queries you list for a query before the older queued ones, so one route is followed to its end, then the next. `--breadth-first` (new runs only) explores in FIFO order instead. A run keeps its order on `resume`. There is no depth limit; use `stop` or `end` to cut a route short.
+
+### Query decomposition
+
+Before searching, every query (including follow-ups) goes through one LLM call that decides whether it is compound, for example a question listing many values. If so, it is not searched. You see the proposed sub-queries in `data/<slug>/next-queries.conf` and answer `done` (use the edited list), `stop` (drop the compound query, add nothing) or `end` (write the report now). The review always prompts. Sub-queries are explored like other queries and get their own follow-ups, but are not split again. The final report is anchored to your original queries, with the notes of their sub-queries grouped under each. Use `--no-decompose` to search every query as written. If the run ends with no findings (e.g. `stop` on your only compound query), the report fails with "No findings to report".
 
 The run also ends when the queue is empty. Ctrl-C at any time and `resume <slug>` to continue.
 
@@ -62,16 +66,18 @@ export LLM_PROVIDER=ghcp LLM_API_STYLE=responses LLM_MODEL=mai-code-2 ...   # re
 
 Per-run settings. Saved in `state.json`; on `resume` the saved values are used unless you pass a flag, which replaces and re-saves them.
 
-| Flag                            | Default | Range      | Meaning                                                                                                                                                                                                        |
-| ------------------------------- | ------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--search-top-k <n>`            | 20      | 1-50       | Max number of pages Brave returns per query.                                                                                                                                                                   |
-| `--max-context-tokens <n>`      | 32768   | 1024-32768 | Max total tokens of page text Brave returns per query. The main driver of summary input size.                                                                                                                  |
-| `--max-summary-words <n>`       | 700     | > 0        | Target length of each query's summary (prompt instruction).                                                                                                                                                    |
-| `--max-recommended-queries <n>` | 5       | > 0        | Max sub-queries the LLM suggests per round.                                                                                                                                                                    |
-| `--max-final-report-words <n>`  | 4500    | > 0        | Target length of the final report body. The Sources section is added on top.                                                                                                                                   |
-| `--breadth-first`               | off     |            | `new` only. Explore in FIFO order instead of depth-first. The order is fixed for the run; `resume` rejects the flag.                                                                                           |
-| `--enrich` / `--no-enrich`      | on      |            | Let the LLM add background from its own knowledge. Kept in a separate `background` field, labelled "Background (model knowledge, not sourced):" in the report, never cited, and never passed to child queries. |
-| `--max-background-words <n>`    | 200     | > 0        | Target length of each background (only with enrich).                                                                                                                                                           |
+| Flag                             | Default | Range      | Meaning                                                                                                                                                                                                        |
+| -------------------------------- | ------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--search-top-k <n>`             | 20      | 1-50       | Max number of pages Brave returns per query.                                                                                                                                                                   |
+| `--max-context-tokens <n>`       | 32768   | 1024-32768 | Max total tokens of page text Brave returns per query. The main driver of summary input size.                                                                                                                  |
+| `--max-summary-words <n>`        | 700     | > 0        | Target length of each query's summary (prompt instruction).                                                                                                                                                    |
+| `--max-recommended-queries <n>`  | 5       | > 0        | Max sub-queries the LLM suggests per round.                                                                                                                                                                    |
+| `--max-final-report-words <n>`   | 4500    | > 0        | Target length of the final report body. The Sources section is added on top.                                                                                                                                   |
+| `--breadth-first`                | off     |            | `new` only. Explore in FIFO order instead of depth-first. The order is fixed for the run; `resume` rejects the flag.                                                                                           |
+| `--decompose` / `--no-decompose` | on      |            | Split compound queries into sub-queries before searching, with a review. Off searches every query as written.                                                                                                  |
+| `--max-sub-queries <n>`          | 10      | > 0        | Max sub-queries the LLM proposes per compound query (prompt instruction; your edited list is not capped).                                                                                                      |
+| `--enrich` / `--no-enrich`       | on      |            | Let the LLM add background from its own knowledge. Kept in a separate `background` field, labelled "Background (model knowledge, not sourced):" in the report, never cited, and never passed to child queries. |
+| `--max-background-words <n>`     | 200     | > 0        | Target length of each background (only with enrich).                                                                                                                                                           |
 
 Word limits are instructions to the model, not hard cuts.
 

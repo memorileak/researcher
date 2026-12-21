@@ -4,3 +4,4 @@ node_modules
 dist/
 data/
 .envrc
+test.sh

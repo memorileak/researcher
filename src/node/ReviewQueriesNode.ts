@@ -1,14 +1,11 @@
-import {readFile} from "node:fs/promises";
-import {assert, attempt, Trace} from "unhappy";
+import {assert, Trace} from "unhappy";
 import {Node} from "../lib/pocketflow.js";
 import {
-  parseReviewFile,
   renderReviewFile,
   reviewMessage,
-  waitForReview,
-  type ReviewCommand,
   type ReviewView,
 } from "../lib/review.js";
+import {runReview, type Reviewed} from "../lib/runReview.js";
 import {
   needAsk,
   needBaseDir,
@@ -16,10 +13,8 @@ import {
   needSlug,
   needState,
 } from "../lib/shared.js";
-import {reviewPath, writeFileAtomic} from "../lib/store.js";
+import {reviewPath} from "../lib/store.js";
 import type {AskFn, Shared} from "../struct/Shared.js";
-
-type Reviewed = {command: ReviewCommand; nextQueries: string[]};
 
 type Prep = {view: ReviewView; ask: AskFn};
 
@@ -46,25 +41,12 @@ export class ReviewQueriesNode extends Node<Shared> {
   }
 
   async exec(prep: Prep): Promise<Reviewed> {
-    const fmsg = (...m: (string | Trace)[]) =>
-      `[ReviewQueriesNode.exec] ${m.join("; ")}`;
-    const trc = Trace.new();
-    trc.push("file", prep.view.file);
-
-    const text = renderReviewFile(prep.view);
-    await attempt(fmsg("Write review file", trc), () =>
-      writeFileAtomic(prep.view.file, text),
-    );
-    const command = await attempt(fmsg("Wait for user", trc), () =>
-      waitForReview(prep.ask, reviewMessage(prep.view)),
-    );
-    if (command !== "done") {
-      return {command, nextQueries: []};
-    }
-    const edited = await attempt(fmsg("Read review file", trc), () =>
-      readFile(prep.view.file, "utf8"),
-    );
-    return {command, nextQueries: parseReviewFile(edited)};
+    return runReview({
+      file: prep.view.file,
+      text: renderReviewFile(prep.view),
+      message: reviewMessage(prep.view),
+      ask: prep.ask,
+    });
   }
 
   async post(

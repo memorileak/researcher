@@ -1,10 +1,15 @@
 import {assert, attempt, Trace} from "unhappy";
 import type {ChatFn} from "./llm.js";
-import {buildFinalReportPrompt, buildPartialReportPrompt} from "./prompt.js";
+import {
+  buildFinalReportPrompt,
+  buildPartialReportPrompt,
+  type ReportItem,
+} from "./prompt.js";
 import {estimateTokens} from "./tokens.js";
 
 export type ReduceInput = {
-  items: string[];
+  questions: string[];
+  items: ReportItem[];
   budget: number;
   maxWords: number;
   chat: ChatFn;
@@ -21,7 +26,16 @@ export async function reduceToReport(input: ReduceInput): Promise<string> {
   trc.push("size", size);
   if (size <= budget) {
     return attempt(fmsg("Final call", trc), () =>
-      chat([{role: "user", content: buildFinalReportPrompt(items, maxWords)}]),
+      chat([
+        {
+          role: "user",
+          content: buildFinalReportPrompt({
+            questions: input.questions,
+            items,
+            maxWords,
+          }),
+        },
+      ]),
     );
   }
 
@@ -32,14 +46,17 @@ export async function reduceToReport(input: ReduceInput): Promise<string> {
   return reduceToReport({...input, items: partials});
 }
 
-export function batchByBudget(items: string[], budget: number): string[][] {
+export function batchByBudget(
+  items: ReportItem[],
+  budget: number,
+): ReportItem[][] {
   const fmsg = (...m: (string | Trace)[]) => `[batchByBudget] ${m.join("; ")}`;
-  const batches: string[][] = [];
-  let current: string[] = [];
+  const batches: ReportItem[][] = [];
+  let current: ReportItem[] = [];
   let used = 0;
 
   for (const [i, item] of items.entries()) {
-    const tokens = estimateTokens(item);
+    const tokens = estimateTokens(item.text);
     assert(
       tokens <= budget,
       fmsg("Item exceeds budget", `index=${i}`, `tokens=${tokens}`),
@@ -58,21 +75,28 @@ export function batchByBudget(items: string[], budget: number): string[][] {
   return batches;
 }
 
-async function mapBatches(input: ReduceInput, trc: Trace): Promise<string[]> {
+async function mapBatches(
+  input: ReduceInput,
+  trc: Trace,
+): Promise<ReportItem[]> {
   const fmsg = (...m: (string | Trace)[]) => `[mapBatches] ${m.join("; ")}`;
   const batches = batchByBudget(input.items, input.budget);
-  const partials: string[] = [];
+  const partials: ReportItem[] = [];
 
   for (const [i, batch] of batches.entries()) {
-    const prompt = buildPartialReportPrompt(batch, input.maxWords);
+    const prompt = buildPartialReportPrompt({
+      questions: input.questions,
+      items: batch,
+      maxWords: input.maxWords,
+    });
     const partial = await attempt(fmsg(`Map batch ${i}`, trc), () =>
       input.chat([{role: "user", content: prompt}]),
     );
-    partials.push(partial);
+    partials.push({root: "", text: partial});
   }
   return partials;
 }
 
-function totalTokens(items: string[]): number {
-  return items.reduce((sum, item) => sum + estimateTokens(item), 0);
+function totalTokens(items: ReportItem[]): number {
+  return items.reduce((sum, item) => sum + estimateTokens(item.text), 0);
 }

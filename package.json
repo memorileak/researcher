@@ -8,7 +8,9 @@
   "scripts": {
     "test": "node ./script/build.js && node --test \"dist/**/*.test.js\"",
     "build": "node ./script/build.js",
-    "format": "node ./script/format.js"
+    "format": "node ./script/format.js",
+    "start:debug": "pnpm run build && node --inspect-brk=0.0.0.0:9292 ./dist/index.js",
+    "start": "pnpm run build && node ./dist/index.js"
   },
   "keywords": [],
   "author": "",

@@ -4,7 +4,13 @@ import {Config} from "../struct/Config.js";
 import {Finding} from "../struct/Finding.js";
 import type {ChatMessage} from "./llm.js";
 import {batchByBudget, reduceToReport} from "./mapReduce.js";
-import {findingToItem} from "./prompt.js";
+import {
+  buildFinalReportPrompt,
+  buildPartialReportPrompt,
+  findingToItem,
+  reportQuestions,
+  type ReportItem,
+} from "./prompt.js";
 import {renderSources} from "./sources.js";
 import {
   countWords,
@@ -15,6 +21,10 @@ import {
 
 function words(n: number): string {
   return Array.from({length: n}, () => "w").join(" ");
+}
+
+function note(text: string, root = "r"): ReportItem {
+  return {root, text};
 }
 
 // ---- tokens ----
@@ -41,7 +51,7 @@ test("inputBudget fails when the context is too small", () => {
 
 // ---- batching ----
 test("batchByBudget packs in order within the budget", () => {
-  const items = [words(10), words(10), words(10)]; // 15 tokens each
+  const items = [words(10), words(10), words(10)].map((t) => note(t)); // 15 tokens each
   assert.deepEqual(
     batchByBudget(items, 30).map((b) => b.length),
     [2, 1],
@@ -54,7 +64,7 @@ test("batchByBudget packs in order within the budget", () => {
 });
 
 test("batchByBudget fails on an oversized item", () => {
-  assert.throws(() => batchByBudget([words(100)], 50), /exceeds budget/);
+  assert.throws(() => batchByBudget([note(words(100))], 50), /exceeds budget/);
 });
 
 // ---- reduceToReport ----
@@ -71,7 +81,8 @@ function fakeChat(reply: (prompt: string) => string) {
 test("reduceToReport makes exactly one call when notes fit", async () => {
   const {chat, prompts} = fakeChat(() => "REPORT");
   const out = await reduceToReport({
-    items: [words(10), words(10)],
+    questions: ["r"],
+    items: [note(words(10)), note(words(10))],
     budget: 100,
     maxWords: 777,
     chat,
@@ -87,7 +98,8 @@ test("reduceToReport maps batches then merges when notes do not fit", async () =
     p.includes("condensing") ? "short" : "FINAL",
   );
   const out = await reduceToReport({
-    items: [words(10), words(10), words(10)], // 45 tokens > budget 30
+    questions: ["r"],
+    items: [note(words(10)), note(words(10)), note(words(10))], // 45 tokens > budget 30
     budget: 30,
     maxWords: 50,
     chat,
@@ -104,8 +116,14 @@ test("reduceToReport repeats the map round until the partials fit", async () => 
   const {chat, prompts} = fakeChat((p) =>
     p.includes("condensing") ? words(8) : "FINAL",
   );
-  const items = Array.from({length: 6}, () => words(10)); // 90 tokens
-  const out = await reduceToReport({items, budget: 30, maxWords: 50, chat});
+  const items = Array.from({length: 6}, () => note(words(10))); // 90 tokens
+  const out = await reduceToReport({
+    questions: ["r"],
+    items,
+    budget: 30,
+    maxWords: 50,
+    chat,
+  });
   assert.equal(out, "FINAL");
   // round 1: 3 batches -> 3 partials (36 tokens > 30), round 2: 2 batches, then final
   assert.equal(prompts.filter((p) => p.includes("condensing")).length, 5);
@@ -122,7 +140,8 @@ test("reduceToReport fails loudly when a map round does not shrink", async () =>
   await assert.rejects(
     () =>
       reduceToReport({
-        items: [words(10), words(10), words(10)],
+        questions: ["r"],
+        items: [note(words(10)), note(words(10)), note(words(10))],
         budget: 30,
         maxWords: 50,
         chat,
@@ -134,11 +153,25 @@ test("reduceToReport fails loudly when a map round does not shrink", async () =>
 test("reduceToReport fails on empty input and oversized items", async () => {
   const {chat} = fakeChat(() => "x");
   await assert.rejects(
-    () => reduceToReport({items: [], budget: 10, maxWords: 5, chat}),
+    () =>
+      reduceToReport({
+        questions: [],
+        items: [],
+        budget: 10,
+        maxWords: 5,
+        chat,
+      }),
     /Nothing to report/,
   );
   await assert.rejects(
-    () => reduceToReport({items: [words(100)], budget: 50, maxWords: 5, chat}),
+    () =>
+      reduceToReport({
+        questions: ["r"],
+        items: [note(words(100))],
+        budget: 50,
+        maxWords: 5,
+        chat,
+      }),
     /exceeds budget/,
   );
 });
@@ -148,7 +181,14 @@ test("reduceToReport propagates LLM errors with context", async () => {
     throw new Error("boom");
   };
   await assert.rejects(
-    () => reduceToReport({items: ["a"], budget: 100, maxWords: 5, chat}),
+    () =>
+      reduceToReport({
+        questions: ["r"],
+        items: [note("a")],
+        budget: 100,
+        maxWords: 5,
+        chat,
+      }),
     /Final call.*boom/s,
   );
 });
@@ -158,6 +198,7 @@ function finding(query: string, urls: [string, string][]): Finding {
   return Finding.parse({
     query,
     parentQuery: "",
+    rootQuery: query,
     summary: "s",
     background: "",
     results: urls.map(([title, url]) => ({title, url, snippets: []})),
@@ -197,24 +238,28 @@ test("renderSources escapes brackets and flattens titles", () => {
 });
 
 test("findingToItem renders query heading and summary", () => {
-  assert.equal(findingToItem(finding("q", [])), "### q\ns");
+  assert.deepEqual(findingToItem(finding("q", [])), {
+    root: "q",
+    text: "### q\ns",
+  });
 });
 
 test("findingToItem labels background only when present", () => {
   const f = Finding.parse({
     query: "q",
     parentQuery: "",
+    rootQuery: "q",
     summary: "S",
     background: "B",
     results: [],
     recommendedQueries: [],
   });
   assert.equal(
-    findingToItem(f),
+    findingToItem(f).text,
     "### q\nS\n\nBackground (model knowledge, not sourced):\nB",
   );
   f.background = "";
-  assert.equal(findingToItem(f), "### q\nS");
+  assert.equal(findingToItem(f).text, "### q\nS");
 });
 
 test("report prompts instruct labelled background passages", async () => {
@@ -222,7 +267,8 @@ test("report prompts instruct labelled background passages", async () => {
     p.includes("condensing") ? "short" : "FINAL",
   );
   await reduceToReport({
-    items: [words(10), words(10), words(10)],
+    questions: ["r"],
+    items: [note(words(10)), note(words(10)), note(words(10))],
     budget: 30,
     maxWords: 50,
     chat,
@@ -240,4 +286,94 @@ test("default search budget needs LLM_CONTEXT_TOKENS of 34818", () => {
       1000,
     34818,
   );
+});
+
+// ---- report anchoring ----
+function twoRoots(): ReportItem[] {
+  return [
+    note("### a1\nA one", "QA"),
+    note("### b1\nB one", "QB"),
+    note("### a2\nA two", "QA"),
+  ];
+}
+
+test("reportQuestions lists roots in first-appearance order without duplicates", () => {
+  const f = (query: string, rootQuery: string) =>
+    Finding.parse({
+      query,
+      parentQuery: "",
+      rootQuery,
+      summary: "s",
+      background: "",
+      results: [],
+      recommendedQueries: [],
+    });
+  assert.deepEqual(
+    reportQuestions([f("a1", "QA"), f("b1", "QB"), f("a2", "QA")]),
+    ["QA", "QB"],
+  );
+});
+
+test("final prompt with one root answers that question directly", () => {
+  const p = buildFinalReportPrompt({
+    questions: ["QA"],
+    items: [note("### a1\nA one", "QA")],
+    maxWords: 99,
+  });
+  assert.match(p, /Original question:\n<original_questions>\n1\. QA/);
+  assert.match(p, /answers the original question above/);
+  assert.doesNotMatch(p, /one top-level section per/);
+  assert.match(p, /## Notes for the original question: QA\n\n### a1\nA one/);
+  assert.match(p, /evidence is weak or missing/);
+  assert.match(p, /at most 99 words/);
+});
+
+test("final prompt with several roots groups notes per root in order", () => {
+  const p = buildFinalReportPrompt({
+    questions: ["QA", "QB"],
+    items: twoRoots(),
+    maxWords: 50,
+  });
+  assert.match(p, /Original questions:\n<original_questions>\n1\. QA\n2\. QB/);
+  assert.match(p, /one top-level section per original question/);
+  const a = p.indexOf("## Notes for the original question: QA");
+  const b = p.indexOf("## Notes for the original question: QB");
+  assert.ok(a > 0 && b > a);
+  assert.match(p, /### a1\nA one\n\n### a2\nA two/);
+  assert.ok(p.indexOf("### b1") > p.indexOf("### a2"));
+});
+
+test("partial prompt keeps the original-question framing", () => {
+  const p = buildPartialReportPrompt({
+    questions: ["QA", "QB"],
+    items: twoRoots(),
+    maxWords: 50,
+  });
+  assert.match(p, /condensing/);
+  assert.match(p, /Original questions:\n<original_questions>\n1\. QA\n2\. QB/);
+  assert.match(p, /## Notes for the original question: QB/);
+  assert.match(p, /under the original question it serves/);
+});
+
+test("map-reduce keeps the questions in every prompt and frames partials", async () => {
+  const {chat, prompts} = fakeChat((p) =>
+    p.includes("condensing") ? "short" : "FINAL",
+  );
+  await reduceToReport({
+    questions: ["QA", "QB"],
+    items: twoRoots().map((i) => ({...i, text: i.text + " " + words(10)})),
+    budget: 30,
+    maxWords: 50,
+    chat,
+  });
+  assert.ok(prompts.length >= 3);
+  for (const p of prompts) {
+    assert.match(
+      p,
+      /Original questions:\n<original_questions>\n1\. QA\n2\. QB/,
+    );
+  }
+  const last = prompts[prompts.length - 1] ?? "";
+  assert.match(last, /writing a research report/);
+  assert.match(last, /## Condensed notes from earlier parts\n\nshort/);
 });

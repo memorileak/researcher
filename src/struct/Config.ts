@@ -10,6 +10,8 @@ export class Config {
   maxBackgroundWords: number | undefined;
   enrich: boolean | undefined;
   breadthFirst: boolean | undefined;
+  maxSubQueries: number | undefined;
+  decompose: boolean | undefined;
 
   static new(): Config {
     const o = new Config();
@@ -21,6 +23,8 @@ export class Config {
     o.maxBackgroundWords = undefined;
     o.enrich = undefined;
     o.breadthFirst = undefined;
+    o.maxSubQueries = undefined;
+    o.decompose = undefined;
     return o;
   }
 
@@ -81,6 +85,17 @@ export class Config {
       fmsg("breadthFirst must be a boolean", trc),
     );
     o.breadthFirst = breadthFirst ?? false;
+    o.maxSubQueries = positiveOrDefault(
+      rec["maxSubQueries"],
+      10,
+      "maxSubQueries",
+    );
+    const decompose = rec["decompose"];
+    assert(
+      decompose === undefined || typeof decompose === "boolean",
+      fmsg("decompose must be a boolean", trc),
+    );
+    o.decompose = decompose ?? true;
     return o;
   }
 }

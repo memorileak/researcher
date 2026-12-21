@@ -15,6 +15,8 @@ Options:
   --max-background-words <n>     (default 200) target length of each background (only with enrich)
   --breadth-first                (new only, default depth-first) explore queries in FIFO order; a run keeps its order on resume
   --enrich | --no-enrich         (default on) let the LLM add background from its own knowledge 
+  --decompose | --no-decompose   (default on) split each compound query into sub-queries (reviewed by you) before searching
+  --max-sub-queries <n>          (default 10) max sub-queries the LLM proposes per compound query (prompt instruction)
 
 Environment (see README.md for details and sizing rules):
   BRAVE_API_KEY, LLM_API_KEY, LLM_MODEL, LLM_CONTEXT_TOKENS   (required)
@@ -31,6 +33,7 @@ const FLAG_TO_CONFIG_KEY: Record<string, string> = {
   "max-recommended-queries": "maxRecommendedQueries",
   "max-final-report-words": "maxFinalReportWords",
   "max-background-words": "maxBackgroundWords",
+  "max-sub-queries": "maxSubQueries",
 };
 
 const OPTIONS = {
@@ -42,6 +45,9 @@ const OPTIONS = {
   "max-recommended-queries": {type: "string"},
   "max-final-report-words": {type: "string"},
   "max-background-words": {type: "string"},
+  "max-sub-queries": {type: "string"},
+  "decompose": {type: "boolean"},
+  "no-decompose": {type: "boolean"},
   "enrich": {type: "boolean"},
   "no-enrich": {type: "boolean"},
   "breadth-first": {type: "boolean"},
@@ -78,6 +84,10 @@ export class Command {
     assert(
       !(values.enrich === true && values["no-enrich"] === true),
       fmsg("--enrich and --no-enrich conflict", trc),
+    );
+    assert(
+      !(values.decompose === true && values["no-decompose"] === true),
+      fmsg("--decompose and --no-decompose conflict", trc),
     );
     const overrides = toOverrides(values);
 
@@ -153,6 +163,12 @@ function toOverrides(values: Record<string, unknown>): Overrides {
   }
   if (values["no-enrich"] === true) {
     out["enrich"] = false;
+  }
+  if (values["decompose"] === true) {
+    out["decompose"] = true;
+  }
+  if (values["no-decompose"] === true) {
+    out["decompose"] = false;
   }
   if (values["breadth-first"] === true) {
     out["breadthFirst"] = true;

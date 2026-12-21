@@ -11,29 +11,46 @@ A CLI AI agent that researches a list of topics by depth-first (default) or brea
 ### Flow (PocketFlow)
 
 ```
-InitNode ─► PickQueryNode ─► SearchNode ─► SummarizeNode ─► ReviewQueriesNode ─► EnqueueNode
-               ▲                                                                    │
-               │              "continue" (queue not empty after enqueueing)         │
-               └────────────────────────────────────────────────────────────────────┤
-                                                                                    │ "finish"
-                                                         ReportNode ◄───────────────┘
+InitNode ─► PickQueryNode ─► DecomposeNode ─┬─ "search" ─► SearchNode ─► SummarizeNode ─► ReviewQueriesNode ─► EnqueueNode ─┐
+               ▲                            │                                                                               │
+               │                            └─ "split"  ─► ReviewSubQueriesNode ─► EnqueueSubQueriesNode ──┐                │
+               │                                                                                           │                │
+               └─────────────── "continue" (queue not empty) ──────────────────────────────────────────────┴────────────────┤
+                                                                                                            "finish" (queue empty)
+                                                                              ReportNode ◄──────────────────────────────────┘
 ```
 
-| Node                | Job                                                                                                                                                                                                                                                                      | Action out                                                                                                                                                                |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `InitNode`          | New research: build state from queries, explored set = initial queries, queue = initial queries. Resume: load and parse `state.json`.                                                                                                                                    | `pick` (no pending review) / `review` (pending review exists) / `finish` (queue empty or status `reporting`) / `exit` (done and report exists; goes to a small `EndNode`) |
-| `PickQueryNode`     | Dequeue the first `QueueItem` into `shared.current`.                                                                                                                                                                                                                     | default                                                                                                                                                                   |
-| `SearchNode`        | Brave Search API, top `searchTopK` results into `shared.current.results`.                                                                                                                                                                                                | default                                                                                                                                                                   |
-| `SummarizeNode`     | Build the prompt (parent query/summary, current query, results, explored queries). Call LLM for `{summary, background, recommendedQueries}` (`background` only when `enrich` is on). Append a `Finding`. Set `pendingReview`. **Save state.**                            | default                                                                                                                                                                   |
-| `ReviewQueriesNode` | Write `next-queries.conf`, show the current query and its summary (first 100 words), prompt the user, wait for `done`, parse the file into `nextQueries`.                                                                                                                | default                                                                                                                                                                   |
-| `EnqueueNode`       | For each next query: add to the queue (with parent = the current query and summary) and to the explored set. Depth-first inserts them at the front in the listed order; breadth-first appends them. Clear `pendingReview`. **Save state.**                               | `continue` (queue non-empty after enqueueing) / `finish` (queue empty)                                                                                                    |
-| `ReportNode`        | Estimate the size of all summaries. If they fit the context budget, one LLM call writes the report body. Otherwise run the map-reduce step (see Report generation). Append the deterministic `## Sources` section, write `report.md`, mark state `done`. **Save state.** | end                                                                                                                                                                       |
+| Node                    | Job                                                                                                                                                                                                                                                                      | Action out                                                                                                                                                                                                                |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `InitNode`              | New research: build state from queries, explored set = initial queries, queue = initial queries. Resume: load and parse `state.json`.                                                                                                                                    | `pick` (no pending review) / `review` (pending review exists) / `review-split` (pending decomposition exists) / `finish` (queue empty or status `reporting`) / `exit` (done and report exists; goes to a small `EndNode`) |
+| `PickQueryNode`         | Dequeue the first `QueueItem` into `shared.current`.                                                                                                                                                                                                                     | default                                                                                                                                                                                                                   |
+| `DecomposeNode`         | One LLM call for `shared.current`. Atomic: nothing changes. Compound: set `pendingDecomposition` and **save state**; the item is not searched. Skipped when `config.decompose` is off or `item.decomposed` is true.                                                      | `search` / `split`                                                                                                                                                                                                        |
+| `ReviewSubQueriesNode`  | Write `next-queries.conf` with the proposed sub-queries, prompt for `done`/`stop`/`end`, parse the file on `done`. Always prompts.                                                                                                                                       | default                                                                                                                                                                                                                   |
+| `EnqueueSubQueriesNode` | Turn the reviewed sub-queries into queue items (see Query decomposition), add to queue and explored set, clear `pendingDecomposition`. **Save state.**                                                                                                                   | `continue` / `finish`                                                                                                                                                                                                     |
+| `SearchNode`            | Brave Search API, top `searchTopK` results into `shared.current.results`.                                                                                                                                                                                                | default                                                                                                                                                                                                                   |
+| `SummarizeNode`         | Build the prompt (parent query/summary, current query, results, explored queries). Call LLM for `{summary, background, recommendedQueries}` (`background` only when `enrich` is on). Append a `Finding`. Set `pendingReview`. **Save state.**                            | default                                                                                                                                                                                                                   |
+| `ReviewQueriesNode`     | Write `next-queries.conf`, show the current query and its summary (first 100 words), prompt the user, wait for `done`, parse the file into `nextQueries`.                                                                                                                | default                                                                                                                                                                                                                   |
+| `EnqueueNode`           | For each next query: add to the queue (with parent = the current query and summary) and to the explored set. Depth-first inserts them at the front in the listed order; breadth-first appends them. Clear `pendingReview`. **Save state.**                               | `continue` (queue non-empty after enqueueing) / `finish` (queue empty)                                                                                                                                                    |
+| `ReportNode`            | Estimate the size of all summaries. If they fit the context budget, one LLM call writes the report body. Otherwise run the map-reduce step (see Report generation). Append the deterministic `## Sources` section, write `report.md`, mark state `done`. **Save state.** | end                                                                                                                                                                                                                       |
 
 Queue semantics: the queue is taken from the front. Depth-first (default) inserts reviewed queries at the front, so a route is followed to its end before older queued queries (`[B]` + `[a1, a2]` gives `[a1, a2, B]`). `--breadth-first` (`new` only) appends them (FIFO). The order is `config.breadthFirst`, fixed for the run; `resume` rejects `--breadth-first`. There is no depth limit. See spec/archived/SPEC-depth-first.md. Each queue item carries its own parent query and parent summary, so the prompt does not need a lookup. Initial queries have an empty parent.
 
 Duplicate rule: a query the user lists that is already explored is deliberate. It is enqueued and explored again. The explored set is a set, so adding it is a no-op, but the finding is stored again.
 
 The loop ends only when the queue is empty, checked in `EnqueueNode` after enqueueing. An empty `nextQueries` adds nothing but does not stop: queries still in the queue keep being explored. (Revised after the first manual run; the earlier rule "an empty list stops everything" was wrong.) At the review prompt `stop` adds no queries for the current query (the queue keeps being explored) and `end` drops the whole queue and goes to the report; both ignore the file. See SPEC-review-commands.md. Ctrl-C and `resume <slug>` still work at any time.
+
+### Query decomposition
+
+Every picked item is decomposed unless `config.decompose` is off or the item has `decomposed: true`. See spec/archived/SPEC-decompose.md.
+
+- **LLM reply**, JSON only: `{"atomic": boolean, "subQueries": string[]}`. The prompt gets the query, `rootQuery` when different, and `maxSubQueries`; it asks for self-contained sub-queries that repeat the shared context, and not to answer. `Decomposition.parse` fails on `atomic: true` with a non-empty list, `atomic: false` with an empty list, blank entries, missing fields or non-JSON. `atomic: false` with exactly one sub-query becomes atomic. `maxSubQueries` is enforced by the prompt only.
+- A compound item is never searched and makes no `Finding`; its sub-queries replace it.
+- **Sub-queries** get the compound item's `rootQuery`, `decomposed: true`, `splitFrom` = the compound query, and its `parentQuery`/`parentSummary` unchanged (the compound query is never a parent). Placement follows `breadthFirst`: depth-first `[B]` + `[s1, s2]` gives `[s1, s2, B]`. They join the explored set. Their follow-ups get `decomposed: false` and are decomposed when picked.
+- **Review commands:** `done` uses the file (an empty list adds nothing), `stop` adds nothing and drops the compound query, `end` drops the queue and goes to the report. Case-insensitive; anything else re-prompts. The review file has `# Compound query:`, `# Original question:` (only when different) and the proposed sub-queries as comments, then the editable lines.
+- **Summarize prompt:** an "original research question" line when `rootQuery` differs from the query; a "split from" line when `splitFrom` is set and differs from `rootQuery`; the parent section only when `parentSummary` is non-empty.
+- **Resume:** `pendingDecomposition` set resumes at `ReviewSubQueriesNode` without another LLM call; a crash before it is saved re-decomposes the item.
+- A run can reach the report with no findings (only root compound, `stop`); `ReportNode` fails with "No findings to report".
+- `--decompose` / `--no-decompose` (default on) and `--max-sub-queries <n>` (default 10) are saved in `config` and can be overridden on `resume`.
 
 ### Shared data structure (`src/struct/`)
 
@@ -48,11 +65,16 @@ class Config {
   maxFinalReportWords;
   maxBackgroundWords;
   enrich;
+  decompose; // default true
+  maxSubQueries; // default 10
 }
 class QueueItem {
   query: string;
   parentQuery: string;
   parentSummary: string;
+  rootQuery: string; // original command-line query served
+  decomposed: boolean; // true for sub-queries: never split again
+  splitFrom: string; // compound query it was split from, else ""
 }
 class SearchResult {
   title: string;
@@ -62,6 +84,7 @@ class SearchResult {
 class Finding {
   query;
   parentQuery;
+  rootQuery;
   summary;
   background;
   results: SearchResult[];
@@ -71,15 +94,20 @@ class PendingReview {
   item: QueueItem;
   finding: Finding;
 } // set after summarize, cleared after enqueue
+class PendingDecomposition {
+  item: QueueItem;
+  subQueries: string[];
+} // set after a split, cleared after EnqueueSubQueriesNode
 class ResearchState {
-  // serialized to state.json (version: 4)
-  version: 4;
+  // serialized to state.json (version: 5)
+  version: 5;
   slug: string;
   config: Config;
   queue: QueueItem[];
   explored: string[]; // explored kept as array in JSON, Set in memory
   findings: Finding[];
   pendingReview: PendingReview | undefined;
+  pendingDecomposition: PendingDecomposition | undefined; // null in JSON; never set with pendingReview
   status: "running" | "reporting" | "done";
 }
 class Shared {
@@ -117,6 +145,8 @@ Resume points:
 **Size estimation.** Token count is estimated from word count: `estimatedTokens = ceil(words × TOKENS_PER_WORD)`, with `TOKENS_PER_WORD = 1.5` (a conservative constant in `lib/tokens.ts`). Words are counted by splitting on whitespace.
 
 **Budget.** `inputBudget = LLM_CONTEXT_TOKENS − estimatedTokens(maxFinalReportWords) − PROMPT_OVERHEAD_TOKENS`. `LLM_CONTEXT_TOKENS` is a new env var, required, because the context window cannot be discovered through the OpenAI-compatible API. `PROMPT_OVERHEAD_TOKENS` is a constant (1000) covering instructions and formatting. Startup fails if `inputBudget` is not positive.
+
+**Anchoring.** `findingToItem` carries `rootQuery`. Report prompts (single, map, reduce) list the original questions and group notes under `## Notes for the original question: <root>` in exploration order, ask to answer each question from its notes and say where evidence is weak or missing. One root is answered directly; several roots get one top-level section each, in command-line order. Partials have no root and appear under "Condensed notes from earlier parts".
 
 **Decision.** `estimatedTokens(all findings' query + summary text) ≤ inputBudget` → single call. Otherwise → map-reduce.
 
@@ -183,7 +213,7 @@ Params:  --search-top-k 20 --max-summary-words 700 --max-recommended-queries 5 -
 src/index.ts          → CLI entry: parse args/env, build Shared, run the flow, top-level catch (errmsg)
 src/flow/             → researchFlow.ts: wires the nodes
 src/node/             → one file per node (InitNode, PickQueryNode, SearchNode, SummarizeNode,
-                        ReviewQueriesNode, EnqueueNode, ReportNode) + *.test.ts
+                        DecomposeNode, ReviewSubQueriesNode, EnqueueSubQueriesNode, ReviewQueriesNode, EnqueueNode, ReportNode) + *.test.ts
 src/lib/              → pocketflow.ts (vendored, do not edit), brave.ts, llm.ts, tokens.ts, mapReduce.ts, store.ts
                         (state/review/report file I/O), prompt.ts (prompt builders), cli.ts (arg parsing, readline)
 src/struct/           → classes above, each with new()/parse() + *.test.ts
@@ -248,8 +278,9 @@ Conventions: files `camelCase.ts` (nodes and classes `PascalCase.ts`), classes `
 9. Defaults: searchTopK 20, maxContextTokens 32768, maxSummaryWords 700, maxRecommendedQueries 5, maxFinalReportWords 4500 (tuned for a 1M-token model; see SPEC-tuned-defaults.md). Each is overridable by flag. Invalid values (non-positive integers) fail at startup with a clear error.
 10. Missing env vars, a Brave or LLM HTTP error, or malformed LLM JSON fails loudly with a nested trace message. State on disk stays valid.
 11. `pnpm build` and `pnpm test` pass.
-12. Depth-first is the default: `[B]` + `[a1, a2]` gives `[a1, a2, B]`, and A -> [a1, a2], a1 -> [x], then B is explored as A, a1, x, a2, B. `new --breadth-first` gives A, B, a1, a2, x. `resume` keeps the saved order and rejects `--breadth-first`. State version 4 rejects older files.
-13. The review prompt and `next-queries.conf` show the current query and its summary (at most 100 words), in separated sections, and the summary never leaks into the parsed queries.
+12. Depth-first is the default: `[B]` + `[a1, a2]` gives `[a1, a2, B]`, and A -> [a1, a2], a1 -> [x], then B is explored as A, a1, x, a2, B. `new --breadth-first` gives A, B, a1, a2, x. `resume` keeps the saved order and rejects `--breadth-first`. State version 5 rejects older files.
+13. Decomposition (see spec/archived/SPEC-decompose.md): a compound query is split, reviewed and never searched; sub-queries carry `rootQuery`, `decomposed`, `splitFrom`; atomic, `--no-decompose` and `decomposed` items make no decompose call; a crash after a split resumes at the sub-query review; the report is anchored to the original queries; no findings fails with "No findings to report"; version 5 rejects version 4.
+14. The review prompt and `next-queries.conf` show the current query and its summary (at most 100 words), in separated sections, and the summary never leaks into the parsed queries.
 
 ## Out of Scope (Deferred)
 

@@ -79,10 +79,18 @@ test("ResearchState.parse restores pendingReview", () => {
     JSON.stringify(ResearchState.start("s", ["a"], Config.defaults())),
   );
   const pending = {
-    item: {query: "a", parentQuery: "", parentSummary: ""},
+    item: {
+      query: "a",
+      parentQuery: "",
+      parentSummary: "",
+      rootQuery: "a",
+      decomposed: false,
+      splitFrom: "",
+    },
     finding: {
       query: "a",
       parentQuery: "",
+      rootQuery: "a",
       summary: "s",
       background: "",
       results: [],
@@ -103,12 +111,12 @@ test("Config.parse defaults breadthFirst to false and checks the type", () => {
   assert.throws(() => Config.parse({breadthFirst: "yes"}), /breadthFirst/);
 });
 
-test("ResearchState is version 4 and rejects version 3", () => {
+test("ResearchState is version 5 and rejects version 4", () => {
   const s = ResearchState.start("s", ["a"], Config.defaults());
-  assert.equal(s.version, 4);
+  assert.equal(s.version, 5);
   const raw = JSON.parse(JSON.stringify(s));
   assert.throws(
-    () => ResearchState.parse({...raw, version: 3}),
+    () => ResearchState.parse({...raw, version: 4}),
     /older version/,
   );
 });
@@ -119,4 +127,38 @@ test("ResearchState.parse requires config.breadthFirst", () => {
   );
   delete raw.config.breadthFirst;
   assert.throws(() => ResearchState.parse(raw), /breadthFirst/);
+});
+
+test("ResearchState.start sets root items and no pending decomposition", () => {
+  const s = ResearchState.start("s", ["a b"], Config.defaults());
+  const item = s.queue?.[0];
+  assert.equal(item?.rootQuery, "a b");
+  assert.equal(item?.decomposed, false);
+  assert.equal(item?.splitFrom, "");
+  assert.equal(s.pendingDecomposition, undefined);
+  const json = JSON.parse(JSON.stringify(s));
+  assert.equal(json.pendingDecomposition, null);
+  assert.equal(ResearchState.parse(json).pendingDecomposition, undefined);
+});
+
+test("ResearchState round-trips pendingDecomposition and rejects both pendings", () => {
+  const s = ResearchState.start("s", ["a"], Config.defaults());
+  const item = s.queue?.[0];
+  const raw = JSON.parse(JSON.stringify(s));
+  raw.pendingDecomposition = {item, subQueries: ["x", "y"]};
+  const parsed = ResearchState.parse(raw);
+  assert.deepEqual(parsed.pendingDecomposition?.subQueries, ["x", "y"]);
+  raw.pendingReview = {
+    item,
+    finding: {
+      query: "a",
+      parentQuery: "",
+      rootQuery: "a",
+      summary: "s",
+      background: "",
+      results: [],
+      recommendedQueries: [],
+    },
+  };
+  assert.throws(() => ResearchState.parse(raw), /Both pendingReview/);
 });
