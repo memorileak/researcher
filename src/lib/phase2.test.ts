@@ -407,7 +407,10 @@ test("reviewMessage shows query and truncated summary in separated sections", ()
     view({query: "q1", summary: long, recommended: ["r"]}),
   );
   assert.match(m, /^Current query: q1\n\nSummary:\nw0 /);
-  assert.match(m, /w99 …\n\nBackground:\nbg\n\nThe following are the recommended/);
+  assert.match(
+    m,
+    /w99 …\n\nBackground:\nbg\n\nThe following are the recommended/,
+  );
   assert.doesNotMatch(m, /w100/);
   assert.match(m, /1\. r\n\nPlease edit/);
   assert.match(m, /ignored\.\n\nOnce you are done/);
