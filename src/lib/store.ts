@@ -36,7 +36,7 @@ export function statePath(baseDir: string, slug: string): string {
 }
 
 export function reviewPath(baseDir: string, slug: string): string {
-  return path.join(dataDir(baseDir, slug), "next-queries.txt");
+  return path.join(dataDir(baseDir, slug), "next-queries.conf");
 }
 
 export function reportPath(baseDir: string, slug: string): string {

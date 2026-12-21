@@ -11,7 +11,7 @@ When the user reviews the next queries, they should see which query these came f
 ## Current Behavior
 
 - The console message (`reviewMessage`) lists the numbered recommended queries and the instructions, with no blank lines.
-- `next-queries.txt` (`renderReviewFile`) has the recommended list, the explored list and the instructions as `#` comments, with only bare `#` lines between them.
+- `next-queries.conf` (`renderReviewFile`) has the recommended list, the explored list and the instructions as `#` comments, with only bare `#` lines between them.
 - Neither shows the current query or its summary.
 
 ## New Behavior
@@ -41,7 +41,7 @@ Or type 'stop' to go no further on this route (queued queries are still explored
 or 'end' to skip all queued queries and write the final report now.
 ```
 
-Review file (`next-queries.txt`), every line before the query list stays a `#` comment, and an empty section is separated by a `#` line:
+Review file (`next-queries.conf`), every line before the query list stays a `#` comment, and an empty section is separated by a `#` line:
 
 ```
 # Current query: <query>

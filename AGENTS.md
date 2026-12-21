@@ -9,7 +9,7 @@ A TypeScript CLI agent that does iterative web research with a human in the loop
 1. `new --query "..." [--slug s]` starts a run. `resume <slug>` continues one.
 2. Per query: Brave LLM Context search (`/res/v1/llm/context`), then an LLM summary, optional model-knowledge background (kept separate and labelled "not sourced"), and recommended sub-queries.
 3. Order: depth-first by default (new queries go to the front of the queue); `new --breadth-first` makes it FIFO. The order is saved in the config and fixed for the run.
-4. Review step: the user sees the current query and its summary (first 100 words), edits `data/<slug>/next-queries.txt` (`#` lines are comments), then answers `done` (use the file), `stop` (add no queries from this one; the queue is still explored) or `end` (drop the queue and write the report now). Input is case-insensitive.
+4. Review step: the user sees the current query and its summary (first 100 words), edits `data/<slug>/next-queries.conf` (`#` lines are comments), then answers `done` (use the file), `stop` (add no queries from this one; the queue is still explored) or `end` (drop the queue and write the report now). Input is case-insensitive.
 5. State is saved to `data/<slug>/state.json` after each step, so any run can resume after a crash. State version is 4; older files are rejected, not migrated.
 6. The report uses map-reduce when findings exceed the context budget.
 

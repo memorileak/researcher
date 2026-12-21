@@ -281,6 +281,7 @@ function view(over: Partial<ReviewView>): ReviewView {
     file: "f",
     query: "cur",
     summary: "sum",
+    background: "bg",
     recommended: [],
     explored: [],
     ...over,
@@ -293,7 +294,7 @@ test("renderReviewFile then parseReviewFile returns the recommended list", () =>
   );
   assert.match(
     text,
-    /^# Current query: cur\n#\n# Summary:\n# sum\n#\n# The following are the recommended queries/,
+    /^# Current query: cur\n#\n# Summary:\n# sum\n#\n# Background:\n# bg\n#\n# The following are the recommended queries/,
   );
   assert.match(text, /# - e1/);
   assert.deepEqual(parseReviewFile(text), ["r1", "r2"]);
@@ -313,10 +314,10 @@ test("parseReviewFile ignores comments and blanks, trims, honors edits", () => {
 
 test("reviewMessage follows the spec wording", () => {
   const m = reviewMessage(
-    view({file: "data/x/next-queries.txt", recommended: ["a", "b"]}),
+    view({file: "data/x/next-queries.conf", recommended: ["a", "b"]}),
   );
   assert.match(m, /1\. a\n2\. b/);
-  assert.match(m, /`data\/x\/next-queries.txt`/);
+  assert.match(m, /`data\/x\/next-queries.conf`/);
   assert.match(m, /type 'done' here/);
 });
 
@@ -406,7 +407,7 @@ test("reviewMessage shows query and truncated summary in separated sections", ()
     view({query: "q1", summary: long, recommended: ["r"]}),
   );
   assert.match(m, /^Current query: q1\n\nSummary:\nw0 /);
-  assert.match(m, /w99 …\n\nThe following are the recommended/);
+  assert.match(m, /w99 …\n\nBackground:\nbg\n\nThe following are the recommended/);
   assert.doesNotMatch(m, /w100/);
   assert.match(m, /1\. r\n\nPlease edit/);
   assert.match(m, /ignored\.\n\nOnce you are done/);

@@ -38,7 +38,7 @@ Plan: `tasks/archived/depthfirst-plan.md`. Specs: `spec/archived/SPEC-depth-firs
   - Verify: node tests in `src/node/nodes.test.ts` checking the written file and the prompt text passed to `ask`.
   - Files: `src/node/ReviewQueriesNode.ts`, `src/node/nodes.test.ts`.
 
-**Checkpoint B:** `pnpm build && pnpm test` green; inspect a generated `next-queries.txt` by hand.
+**Checkpoint B:** `pnpm build && pnpm test` green; inspect a generated `next-queries.conf` by hand.
 
 ## Docs
 

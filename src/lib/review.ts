@@ -6,17 +6,23 @@ export type ReviewView = {
   file: string;
   query: string;
   summary: string;
+  background: string;
   recommended: string[];
   explored: string[];
 };
 
 export function renderReviewFile(view: ReviewView): string {
-  const summary = truncateWords(view.summary, PREVIEW_SUMMARY_WORDS);
+  // const summary = truncateWords(view.summary, PREVIEW_SUMMARY_WORDS);
+  const summary = view.summary;
+  const background = view.background;
   const lines = [
     `# Current query: ${oneLine(view.query)}`,
     "#",
     "# Summary:",
     ...summary.split(/\r?\n/).map(commentLine),
+    "#",
+    "# Background:",
+    ...background.split(/\r?\n/).map(commentLine),
     "#",
     "# The following are the recommended queries to explore further:",
     ...view.recommended.map((q, i) => `# ${i + 1}. ${oneLine(q)}`),
@@ -46,6 +52,9 @@ export function reviewMessage(view: ReviewView): string {
     "",
     "Summary:",
     truncateWords(view.summary, PREVIEW_SUMMARY_WORDS),
+    "",
+    "Background:",
+    truncateWords(view.background, PREVIEW_SUMMARY_WORDS),
     "",
     "The following are the recommended queries to explore further:",
     ...(numbered.length > 0 ? numbered : ["(none)"]),

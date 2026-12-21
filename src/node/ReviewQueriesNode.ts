@@ -33,10 +33,12 @@ export class ReviewQueriesNode extends Node<Shared> {
     assert(recommended !== undefined, fmsg("No pending review"));
     assert(finding?.query !== undefined, fmsg("No pending query"));
     assert(finding.summary !== undefined, fmsg("No pending summary"));
+    assert(finding.background !== undefined, fmsg("No pending background"));
     const view: ReviewView = {
       file: reviewPath(needBaseDir(shared), needSlug(state)),
       query: finding.query,
       summary: finding.summary,
+      background: finding.background,
       recommended,
       explored: [...needExplored(state)],
     };

@@ -8,7 +8,7 @@ Give the user two more answers at the review prompt, so they can prune one line 
 
 ## Current Behavior
 
-SPEC.md "Review file" section: the agent writes `next-queries.txt` and waits. Input `done` (case-insensitive, trimmed) continues; anything else re-prompts. After `done` the file is re-read and its queries are enqueued. SPEC.md lists in-flow early stop as deferred; this delta promotes it.
+SPEC.md "Review file" section: the agent writes `next-queries.conf` and waits. Input `done` (case-insensitive, trimmed) continues; anything else re-prompts. After `done` the file is re-read and its queries are enqueued. SPEC.md lists in-flow early stop as deferred; this delta promotes it.
 
 ## New Behavior
 

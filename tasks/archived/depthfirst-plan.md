@@ -37,5 +37,5 @@ The two changes are independent. Depth-first goes first because it carries the s
 
 - After 1–2: `pnpm build && pnpm test` green; `new` writes version 4 and the right `breadthFirst`.
 - After 3–4: the order tests pass for both modes.
-- After 5–6: preview tests pass; a manual look at a generated `next-queries.txt`.
+- After 5–6: preview tests pass; a manual look at a generated `next-queries.conf`.
 - After 7: full `pnpm test`; manual smoke test with real keys (not automated).

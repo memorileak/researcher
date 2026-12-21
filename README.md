@@ -8,7 +8,7 @@ node dist/index.js new --query "How do CRDTs work?" [--query "..."] [--slug my-s
 node dist/index.js resume <slug> [options]
 ```
 
-Per round the agent shows the current query, the first 100 words of its summary and the recommended queries, and you edit `data/<slug>/next-queries.txt` (one query per line, `#` lines are comments), then answer at the prompt (case-insensitive):
+Per round the agent shows the current query, the first 100 words of its summary and the recommended queries, and you edit `data/<slug>/next-queries.conf` (one query per line, `#` lines are comments), then answer at the prompt (case-insensitive):
 
 - `done`: use the edited list. An empty list adds nothing and exploration continues with what is queued.
 - `stop`: go no further on this route. The file is ignored and no queries are added for this query; queued queries are still explored.

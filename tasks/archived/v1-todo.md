@@ -115,7 +115,7 @@ Every task also meets: prettier-formatted, AGENTS.md style (unhappy, no `any`/`a
   - Deps: T7, T8, T14
 
 - [x] **T16: ReviewQueriesNode** (M)
-  - Acceptance: writes `next-queries.txt`, prints the message, waits for `done` via the injected reader, parses the file into `shared.nextQueries`; works for a resumed `pendingReview` (uses the stored finding).
+  - Acceptance: writes `next-queries.conf`, prints the message, waits for `done` via the injected reader, parses the file into `shared.nextQueries`; works for a resumed `pendingReview` (uses the stored finding).
   - Verify: node tests with a scripted reader that edits the file before answering.
   - Files: `src/node/ReviewQueriesNode.ts` + test
   - Deps: T9, T15

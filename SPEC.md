@@ -25,7 +25,7 @@ InitNode ─► PickQueryNode ─► SearchNode ─► SummarizeNode ─► Revi
 | `PickQueryNode`     | Dequeue the first `QueueItem` into `shared.current`.                                                                                                                                                                                                                     | default                                                                                                                                                                   |
 | `SearchNode`        | Brave Search API, top `searchTopK` results into `shared.current.results`.                                                                                                                                                                                                | default                                                                                                                                                                   |
 | `SummarizeNode`     | Build the prompt (parent query/summary, current query, results, explored queries). Call LLM for `{summary, background, recommendedQueries}` (`background` only when `enrich` is on). Append a `Finding`. Set `pendingReview`. **Save state.**                            | default                                                                                                                                                                   |
-| `ReviewQueriesNode` | Write `next-queries.txt`, show the current query and its summary (first 100 words), prompt the user, wait for `done`, parse the file into `nextQueries`.                                                                                                                 | default                                                                                                                                                                   |
+| `ReviewQueriesNode` | Write `next-queries.conf`, show the current query and its summary (first 100 words), prompt the user, wait for `done`, parse the file into `nextQueries`.                                                                                                                | default                                                                                                                                                                   |
 | `EnqueueNode`       | For each next query: add to the queue (with parent = the current query and summary) and to the explored set. Depth-first inserts them at the front in the listed order; breadth-first appends them. Clear `pendingReview`. **Save state.**                               | `continue` (queue non-empty after enqueueing) / `finish` (queue empty)                                                                                                    |
 | `ReportNode`        | Estimate the size of all summaries. If they fit the context budget, one LLM call writes the report body. Otherwise run the map-reduce step (see Report generation). Append the deterministic `## Sources` section, write `report.md`, mark state `done`. **Save state.** | end                                                                                                                                                                       |
 
@@ -127,7 +127,7 @@ Resume points:
 3. **Reduce:** if all partials together fit `inputBudget`, one final LLM call merges them into the report body of at most `maxFinalReportWords` words. Otherwise, batch the partials and repeat the map step on them. Each round must shrink the total; a round that does not shrink the estimated size fails loudly, so there is no infinite loop.
 4. Partial results are not persisted in V1. If the process dies during the report step, resume re-runs `ReportNode`.
 
-### Review file format (`next-queries.txt`)
+### Review file format (`next-queries.conf`)
 
 ```
 # Current query: The query these came from
@@ -187,7 +187,7 @@ src/node/             → one file per node (InitNode, PickQueryNode, SearchNode
 src/lib/              → pocketflow.ts (vendored, do not edit), brave.ts, llm.ts, tokens.ts, mapReduce.ts, store.ts
                         (state/review/report file I/O), prompt.ts (prompt builders), cli.ts (arg parsing, readline)
 src/struct/           → classes above, each with new()/parse() + *.test.ts
-data/<slug>/          → state.json, next-queries.txt, report.md   (gitignored, runtime output)
+data/<slug>/          → state.json, next-queries.conf, report.md   (gitignored, runtime output)
 script/build.js       → build script
 SPEC.md               → this file
 ```
@@ -249,7 +249,7 @@ Conventions: files `camelCase.ts` (nodes and classes `PascalCase.ts`), classes `
 10. Missing env vars, a Brave or LLM HTTP error, or malformed LLM JSON fails loudly with a nested trace message. State on disk stays valid.
 11. `pnpm build` and `pnpm test` pass.
 12. Depth-first is the default: `[B]` + `[a1, a2]` gives `[a1, a2, B]`, and A -> [a1, a2], a1 -> [x], then B is explored as A, a1, x, a2, B. `new --breadth-first` gives A, B, a1, a2, x. `resume` keeps the saved order and rejects `--breadth-first`. State version 4 rejects older files.
-13. The review prompt and `next-queries.txt` show the current query and its summary (at most 100 words), in separated sections, and the summary never leaks into the parsed queries.
+13. The review prompt and `next-queries.conf` show the current query and its summary (at most 100 words), in separated sections, and the summary never leaks into the parsed queries.
 
 ## Out of Scope (Deferred)
 
