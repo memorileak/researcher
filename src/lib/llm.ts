@@ -1,4 +1,5 @@
 import {assert, attempt, Trace} from "unhappy";
+import {isNonEmptyString} from "./parse.js";
 import type {Env} from "../struct/Env.js";
 import type {FetchFn} from "../struct/Shared.js";
 import {PRESETS, pickProtocol} from "./providers/registry.js";
@@ -18,11 +19,9 @@ export async function chat(
 ): Promise<string> {
   const fmsg = (...m: (string | Trace)[]) => `[chat] ${m.join("; ")}`;
   const trc = Trace.new();
-  assert(env.llmApiKey !== undefined, fmsg("No LLM API key", trc));
-  assert(env.llmBaseUrl !== undefined, fmsg("No LLM base url", trc));
-  assert(env.llmModel !== undefined, fmsg("No LLM model", trc));
-  assert(env.llmProvider !== undefined, fmsg("No LLM provider", trc));
-  assert(env.llmApiStyle !== undefined, fmsg("No LLM api style", trc));
+  assert(isNonEmptyString(env.llmApiKey), fmsg("No LLM API key", trc));
+  assert(isNonEmptyString(env.llmBaseUrl), fmsg("No LLM base url", trc));
+  assert(isNonEmptyString(env.llmModel), fmsg("No LLM model", trc));
   const {llmApiKey, llmBaseUrl, llmModel, llmProvider, llmApiStyle} = env;
   trc.pushEntries({
     provider: llmProvider,
@@ -38,7 +37,7 @@ export async function chat(
   req.maxOutputTokens = env.llmMaxOutputTokens;
   req.headers = mergeHeaders(
     PRESETS[llmProvider].headers(llmApiKey),
-    env.llmExtraHeaders ?? {},
+    env.llmExtraHeaders,
   );
 
   const protocol = pickProtocol(llmProvider, llmApiStyle);

@@ -2,22 +2,24 @@ import {assert, Trace} from "unhappy";
 import {asRecord, isNonEmptyString} from "../lib/parse.js";
 
 export class QueueItem {
-  query: string | undefined;
-  parentQuery: string | undefined;
-  parentSummary: string | undefined;
-  rootQuery: string | undefined;
-  decomposed: boolean | undefined;
-  splitFrom: string | undefined;
+  query: string;
+  parentQuery: string;
+  parentSummary: string;
+  rootQuery: string;
+  decomposed: boolean;
+  splitFrom: string;
+
+  constructor() {
+    this.query = "";
+    this.parentQuery = "";
+    this.parentSummary = "";
+    this.rootQuery = "";
+    this.decomposed = false;
+    this.splitFrom = "";
+  }
 
   static new(): QueueItem {
-    const o = new QueueItem();
-    o.query = undefined;
-    o.parentQuery = undefined;
-    o.parentSummary = undefined;
-    o.rootQuery = undefined;
-    o.decomposed = undefined;
-    o.splitFrom = undefined;
-    return o;
+    return new QueueItem();
   }
 
   static parse(raw: unknown): QueueItem {

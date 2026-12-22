@@ -17,7 +17,7 @@ A TypeScript CLI agent that does iterative web research with a human in the loop
 
 - `src/index.ts`: entry point. `src/flow/researchFlow.ts`: PocketFlow graph.
 - `src/node/`: flow nodes (Init, Decompose, ReviewSubQueries, EnqueueSubQueries, Search, Summarize, ReviewQueries, Enqueue, Report). `src/node/testUtil.ts`: shared test stubs.
-- `src/struct/`: data classes (`Config`, `Env`, `Command`, `ResearchState`, `Shared`, ...). Defaults and ranges live in `Config.ts`; `USAGE` lives in `Command.ts`.
+- `src/struct/`: data classes (`Config`, `Env`, `Command`, `ResearchState`, `Shared`, ...). Fields are zero-valued in the constructor (never `undefined`; only `Shared.fetchFn`/`ask` are exceptions); use `isPending()` for pending review/decomposition, `0` for unset numbers. Defaults and ranges live in `Config.ts` (`Config.new()` is all zeros, `Config.defaults()` has the real defaults); `USAGE` lives in `Command.ts`.
 - `src/lib/`: `llm.ts`, `brave.ts`, `prompt.ts`, `review.ts`, `store.ts`, `providers/` (protocols `openaiChat`, `openaiResponses`, `anthropic`; presets in `registry.ts`).
 - `src/lib/pocketflow.ts`: vendored. **Do not edit.**
 - Docs: `README.md` (usage), `SPEC.md` (main spec) plus `SPEC-*.md` deltas while in progress; `spec/archived/` and `tasks/archived/` hold finished deltas, plans and todos.
@@ -50,7 +50,7 @@ Fail loudly, early, with enough context to diagnose. Uses `attempt`, `attemptSyn
 
 1. **Use `unhappy` for all error handling.** No ad-hoc `try/catch` or messages.
 2. **Parse at boundaries, once.** Boundaries: CLI args, env vars, files, tool args, external API results. Raw input is `unknown` until parsed into a trusted type. Code past the boundary takes trusted types and never re-validates.
-3. **Every data structure is a class** with public fields, a static `new()` (empty instance, every field present and explicitly `undefined`), and a static `parse(raw: unknown)` (fills fields, validates, throws with trace context).
+3. **Every data structure is a class** with public fields, a static `new()` (default instance with every field initialized to its type's empty/zero value, e.g., `""`, `0`, `false`, `[]`, `{}`), and a static `parse(raw: unknown)` (fills fields, validates, throws with trace context).
 4. **Wrap every fallible call** in `attempt` (async) or `attemptSync` (sync) with a trace context message. Never swallow errors.
 5. **`assert` assumptions and invariants** with trace context. It throws and narrows types.
 6. **Build context** with a local `fmsg` + `trc = Trace.new()` (below). Push values as they become known. Format values with `str()`, never raw interpolation.
@@ -58,28 +58,37 @@ Fail loudly, early, with enough context to diagnose. Uses `attempt`, `attemptSyn
 
 ## fmsg + Trace
 
-`fmsg` prefixes the function name and joins parts with `; `. `Trace` accumulates `key=value` pairs and stringifies. `attempt` prepends its context to the underlying error, so errors nest as they propagate: `[main] Get items; url=... : [getItems] Fetch; url=... : HTTP 500`. At the top level catch once; print with `errmsg` (one line, user-facing) or `errstr` (stacks and causes, logs).
+`fmsg` prefixes the function name and joins parts with `; `. Keep the prefix equal to the function name (update it on rename). `Trace` accumulates `key=value` pairs and stringifies. `attempt` prepends its context to the underlying error, so errors nest as they propagate: `[main] Get items; url=... : [getItems] Fetch; url=... : HTTP 500`. At the top level catch once; print with `errmsg` (one line, user-facing) or `errstr` (stacks and causes, logs).
 
 ## Example
 
 ```ts
-import {assert, attempt, attemptSync, str, Trace} from "unhappy";
+import {
+  assert,
+  attempt,
+  attemptSync,
+  errmsg,
+  str,
+  tryCatch,
+  Trace,
+} from "unhappy";
 
 class Item {
-  id: string | undefined;
-  quantity: number | undefined;
+  id: string;
+  quantity: number;
+
+  constructor() {
+    this.id = "";
+    this.quantity = 0;
+  }
 
   static new(): Item {
-    const o = new Item();
-    o.id = undefined;
-    o.quantity = undefined;
-    return o;
+    return new Item();
   }
 
   static parse(raw: unknown): Item {
     const fmsg = (...m: (string | Trace)[]) => `[Item.parse] ${m.join("; ")}`;
     const trc = Trace.new();
-    trc.push("raw", raw);
 
     assert(typeof raw === "object" && raw !== null, fmsg("Not an object", trc));
     const id: unknown = "id" in raw ? raw.id : undefined;
@@ -87,13 +96,30 @@ class Item {
     trc.pushEntries({id, quantity});
 
     assert(typeof id === "string" && id.trim() !== "", fmsg("Invalid id", trc));
-    assert(Number.isInteger(quantity), fmsg("Invalid quantity", trc));
+    assert(
+      typeof quantity === "number" && Number.isInteger(quantity),
+      fmsg("Invalid quantity", trc),
+    );
 
     const o = Item.new();
     o.id = id;
-    o.quantity = quantity as number;
+    o.quantity = quantity;
     return o;
   }
+}
+
+async function main(url: string): Promise<void> {
+  const fmsg = (...m: (string | Trace)[]) => `[main] ${m.join("; ")}`;
+  const trc = Trace.new();
+  trc.push("url", url);
+
+  assert(
+    typeof url === "string" && url.trim() !== "",
+    fmsg("Invalid url", trc),
+  );
+
+  const items = await attempt(fmsg("Get items", trc), () => getItems(url));
+  console.log(`${items.length} items`);
 }
 
 async function getItems(url: string): Promise<Item[]> {
@@ -101,16 +127,37 @@ async function getItems(url: string): Promise<Item[]> {
   const trc = Trace.new();
   trc.push("url", url);
 
-  const raw = await attempt<unknown>(fmsg("Fetch", trc), async () => {
-    const res = await fetch(url);
-    assert(res.ok, fmsg(`HTTP ${str(res.status)}`));
-    return res.json();
-  });
+  const raw = await attempt(fmsg("Fetch", trc), () => fetchJson(url));
   assert(Array.isArray(raw) && raw.length > 0, fmsg("No items", trc));
+  trc.push("raw.length", raw.length);
 
-  return raw.map((x: unknown, i: number) =>
-    attemptSync(fmsg(`Parse items[${i}]`, trc), () => Item.parse(x)),
-  );
+  const rows: unknown[] = raw;
+  const items: Item[] = [];
+  for (const [i, row] of rows.entries()) {
+    items.push(
+      attemptSync(fmsg(`Parse items[${i}]`, trc), () => Item.parse(row)),
+    );
+  }
+  return items;
+}
+
+async function fetchJson(url: string): Promise<unknown> {
+  const fmsg = (...m: (string | Trace)[]) => `[fetchJson] ${m.join("; ")}`;
+  const res = await fetch(url);
+  assert(res.ok, fmsg(`HTTP ${str(res.status)}`));
+  return res.json();
+}
+
+async function run(): Promise<void> {
+  const rs = await tryCatch(() => main(process.argv[2] ?? ""));
+  if (rs.error) {
+    console.error(errmsg(rs.error));
+    process.exitCode = 1;
+  }
+}
+
+if (import.meta.main) {
+  await run();
 }
 ```
 
@@ -119,7 +166,7 @@ Entry points validate their own inputs (args, env) with `assert`, wrap each step
 ## Checklist
 
 - [ ] External data is `unknown` until parsed by a class's `parse`.
-- [ ] Each class has `new()` (all fields set) and `parse(raw: unknown)`.
+- [ ] Each class has `new()` (all fields set to empty/zero) and `parse(raw: unknown)`.
 - [ ] Every fallible call is in `attempt`/`attemptSync` with `fmsg(..., trc)` context.
 - [ ] Invariants use `assert` with trace context.
 - [ ] Values in messages go through `str()` or `Trace`.
@@ -131,7 +178,7 @@ Entry points validate their own inputs (args, env) with `assert`, wrap each step
 
 # Linear, readable code
 
-Rules for code that reads top to bottom with minimal branching and nesting, using `unhappy`. Pairs with Defensive Programming above.
+Rules for code that reads top to bottom with minimal branching and nesting, using `unhappy`.
 
 ## Rules
 
@@ -168,24 +215,32 @@ async function processOrder(order: Order | undefined) {
 }
 ```
 
-After:
+After (same behavior: tolerates a missing order, ignores an empty order, logs a failed shipment and continues):
 
 ```ts
-import {assert, attempt, str, Trace} from "unhappy";
+import {errmsg, str, tryCatch} from "unhappy";
 
-async function processOrder(order: Order): Promise<void> {
-  const fmsg = (...m: (string | Trace)[]) => `[processOrder] ${m.join("; ")}`;
-  assert(order.items.length > 0, fmsg("Empty order"));
+async function processOrder(order: Order | undefined): Promise<void> {
+  if (!order) return;
 
   for (const item of order.items.filter(isInStock)) {
-    await attempt(fmsg("Ship item", `id=${str(item.id)}`), () => ship(item));
+    await shipOrLog(item);
   }
 }
 
 function isInStock(item: Item): boolean {
   return item.stock > 0;
 }
+
+async function shipOrLog(item: Item): Promise<void> {
+  const {error} = await tryCatch(() => ship(item));
+  if (error) {
+    console.log(`[shipOrLog] Ship item; id=${str(item.id)}: ${errmsg(error)}`);
+  }
+}
 ```
+
+Refactoring for linearity must not change behavior. If you want a failed shipment to abort the loop instead, that is a behavior change: use `await attempt(fmsg("Ship item", ...), () => ship(item))` and say so explicitly.
 
 ## Checklist
 

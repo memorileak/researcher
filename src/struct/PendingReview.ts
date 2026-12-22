@@ -4,14 +4,20 @@ import {Finding} from "./Finding.js";
 import {QueueItem} from "./QueueItem.js";
 
 export class PendingReview {
-  item: QueueItem | undefined;
-  finding: Finding | undefined;
+  item: QueueItem;
+  finding: Finding;
+
+  constructor() {
+    this.item = QueueItem.new();
+    this.finding = Finding.new();
+  }
 
   static new(): PendingReview {
-    const o = new PendingReview();
-    o.item = undefined;
-    o.finding = undefined;
-    return o;
+    return new PendingReview();
+  }
+
+  isPending(): boolean {
+    return this.item.query !== "";
   }
 
   static parse(raw: unknown): PendingReview {

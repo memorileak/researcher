@@ -1,7 +1,7 @@
 import {assert, attempt, Trace} from "unhappy";
 import {braveSearch} from "../lib/brave.js";
 import {Node} from "../lib/pocketflow.js";
-import {needConfig, needEnv, needFetch, needState} from "../lib/shared.js";
+import {needFetch, needState} from "../lib/shared.js";
 import type {Env} from "../struct/Env.js";
 import type {SearchResult} from "../struct/SearchResult.js";
 import type {FetchFn, Shared} from "../struct/Shared.js";
@@ -18,13 +18,11 @@ export class SearchNode extends Node<Shared> {
   async prep(shared: Shared): Promise<Prep> {
     const fmsg = (...m: (string | Trace)[]) =>
       `[SearchNode.prep] ${m.join("; ")}`;
-    assert(shared.current?.query !== undefined, fmsg("No current query"));
-    const config = needConfig(needState(shared));
-    assert(config.searchTopK !== undefined, fmsg("No searchTopK"));
-    assert(config.maxContextTokens !== undefined, fmsg("No maxContextTokens"));
+    assert(shared.current.query !== "", fmsg("No current query"));
+    const config = needState(shared).config;
     return {
       maxContextTokens: config.maxContextTokens,
-      env: needEnv(shared),
+      env: shared.env,
       query: shared.current.query,
       topK: config.searchTopK,
       fetchFn: needFetch(shared),

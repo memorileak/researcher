@@ -7,7 +7,7 @@ export const openaiResponses: Protocol = async (req, fetchFn) => {
     `[openaiResponses] ${m.join("; ")}`;
   const r = validReq(req, fmsg);
   const body: Record<string, unknown> = {model: r.model, input: r.messages};
-  if (r.maxOutputTokens !== undefined) {
+  if (r.maxOutputTokens > 0) {
     body["max_output_tokens"] = r.maxOutputTokens;
   }
 

@@ -3,14 +3,20 @@ import {asRecord, isStringArray} from "../lib/parse.js";
 import {QueueItem} from "./QueueItem.js";
 
 export class PendingDecomposition {
-  item: QueueItem | undefined;
-  subQueries: string[] | undefined;
+  item: QueueItem;
+  subQueries: string[];
+
+  constructor() {
+    this.item = QueueItem.new();
+    this.subQueries = [];
+  }
 
   static new(): PendingDecomposition {
-    const o = new PendingDecomposition();
-    o.item = undefined;
-    o.subQueries = undefined;
-    return o;
+    return new PendingDecomposition();
+  }
+
+  isPending(): boolean {
+    return this.item.query !== "";
   }
 
   static parse(raw: unknown): PendingDecomposition {

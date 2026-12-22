@@ -2,30 +2,32 @@ import {assert, Trace} from "unhappy";
 import {asRecord, isPositiveInt} from "../lib/parse.js";
 
 export class Config {
-  searchTopK: number | undefined;
-  maxContextTokens: number | undefined;
-  maxSummaryWords: number | undefined;
-  maxRecommendedQueries: number | undefined;
-  maxFinalReportWords: number | undefined;
-  maxBackgroundWords: number | undefined;
-  enrich: boolean | undefined;
-  breadthFirst: boolean | undefined;
-  maxSubQueries: number | undefined;
-  decompose: boolean | undefined;
+  searchTopK: number;
+  maxContextTokens: number;
+  maxSummaryWords: number;
+  maxRecommendedQueries: number;
+  maxFinalReportWords: number;
+  maxBackgroundWords: number;
+  enrich: boolean;
+  breadthFirst: boolean;
+  maxSubQueries: number;
+  decompose: boolean;
+
+  constructor() {
+    this.searchTopK = 0;
+    this.maxContextTokens = 0;
+    this.maxSummaryWords = 0;
+    this.maxRecommendedQueries = 0;
+    this.maxFinalReportWords = 0;
+    this.maxBackgroundWords = 0;
+    this.enrich = false;
+    this.breadthFirst = false;
+    this.maxSubQueries = 0;
+    this.decompose = false;
+  }
 
   static new(): Config {
-    const o = new Config();
-    o.searchTopK = undefined;
-    o.maxContextTokens = undefined;
-    o.maxSummaryWords = undefined;
-    o.maxRecommendedQueries = undefined;
-    o.maxFinalReportWords = undefined;
-    o.maxBackgroundWords = undefined;
-    o.enrich = undefined;
-    o.breadthFirst = undefined;
-    o.maxSubQueries = undefined;
-    o.decompose = undefined;
-    return o;
+    return new Config();
   }
 
   static defaults(): Config {

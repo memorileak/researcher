@@ -4,24 +4,14 @@ import type {ChatRequest} from "./types.js";
 
 const BODY_EXCERPT = 300;
 
-export type ValidReq = {
-  messages: NonNullable<ChatRequest["messages"]>;
-  model: string;
-  baseUrl: string;
-  headers: Record<string, string>;
-  maxOutputTokens: number | undefined;
-};
-
 export function validReq(
   req: ChatRequest,
   fmsg: (...m: string[]) => string,
-): ValidReq {
-  const {messages, model, baseUrl, headers, maxOutputTokens} = req;
-  assert(messages !== undefined, fmsg("No messages"));
-  assert(model !== undefined, fmsg("No model"));
-  assert(baseUrl !== undefined, fmsg("No base url"));
-  assert(headers !== undefined, fmsg("No headers"));
-  return {messages, model, baseUrl, headers, maxOutputTokens};
+): ChatRequest {
+  assert(req.messages.length > 0, fmsg("No messages"));
+  assert(req.model !== "", fmsg("No model"));
+  assert(req.baseUrl !== "", fmsg("No base url"));
+  return req;
 }
 
 export async function postJson(

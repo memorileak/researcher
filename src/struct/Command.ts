@@ -56,18 +56,20 @@ const OPTIONS = {
 export type Overrides = Record<string, number | boolean>;
 
 export class Command {
-  kind: "new" | "resume" | undefined;
-  queries: string[] | undefined;
-  slug: string | undefined;
-  overrides: Overrides | undefined;
+  kind: "new" | "resume" | "";
+  queries: string[];
+  slug: string;
+  overrides: Overrides;
+
+  constructor() {
+    this.kind = "";
+    this.queries = [];
+    this.slug = "";
+    this.overrides = {};
+  }
 
   static new(): Command {
-    const o = new Command();
-    o.kind = undefined;
-    o.queries = undefined;
-    o.slug = undefined;
-    o.overrides = undefined;
-    return o;
+    return new Command();
   }
 
   static parse(raw: unknown): Command {
@@ -122,7 +124,7 @@ function parseNew(
   const o = Command.new();
   o.kind = "new";
   o.queries = queries;
-  o.slug = values.slug;
+  o.slug = values.slug ?? "";
   o.overrides = overrides;
   return o;
 }
@@ -151,7 +153,7 @@ function parseResume(
   const o = Command.new();
   o.kind = "resume";
   o.queries = [];
-  o.slug = rest[0];
+  o.slug = rest[0] ?? "";
   o.overrides = overrides;
   return o;
 }

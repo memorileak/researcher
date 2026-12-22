@@ -6,7 +6,7 @@ export const openaiChat: Protocol = async (req, fetchFn) => {
   const fmsg = (...m: (string | Trace)[]) => `[openaiChat] ${m.join("; ")}`;
   const r = validReq(req, fmsg);
   const body: Record<string, unknown> = {model: r.model, messages: r.messages};
-  if (r.maxOutputTokens !== undefined) {
+  if (r.maxOutputTokens > 0) {
     body["max_tokens"] = r.maxOutputTokens;
   }
 

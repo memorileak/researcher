@@ -3,24 +3,26 @@ import {asRecord, isNonEmptyString, isStringArray} from "../lib/parse.js";
 import {SearchResult} from "./SearchResult.js";
 
 export class Finding {
-  query: string | undefined;
-  parentQuery: string | undefined;
-  rootQuery: string | undefined;
-  summary: string | undefined;
-  background: string | undefined;
-  results: SearchResult[] | undefined;
-  recommendedQueries: string[] | undefined;
+  query: string;
+  parentQuery: string;
+  rootQuery: string;
+  summary: string;
+  background: string;
+  results: SearchResult[];
+  recommendedQueries: string[];
+
+  constructor() {
+    this.query = "";
+    this.parentQuery = "";
+    this.rootQuery = "";
+    this.summary = "";
+    this.background = "";
+    this.results = [];
+    this.recommendedQueries = [];
+  }
 
   static new(): Finding {
-    const o = new Finding();
-    o.query = undefined;
-    o.parentQuery = undefined;
-    o.rootQuery = undefined;
-    o.summary = undefined;
-    o.background = undefined;
-    o.results = undefined;
-    o.recommendedQueries = undefined;
-    return o;
+    return new Finding();
   }
 
   static parse(raw: unknown): Finding {

@@ -120,7 +120,7 @@ export function toFinding(
 }
 
 function parentSection(item: QueueItem): string {
-  const hasParent = (item.parentSummary ?? "") !== "";
+  const hasParent = item.parentSummary !== "";
   if (!hasParent) {
     return "This is a top-level query; it has no parent.";
   }
@@ -128,7 +128,7 @@ function parentSection(item: QueueItem): string {
     "This query was derived from a parent query.",
     `Parent query: ${item.parentQuery}`,
     "Parent summary:",
-    tagged("parent_summary", item.parentSummary ?? ""),
+    tagged("parent_summary", item.parentSummary),
   ].join("\n");
 }
 
@@ -139,7 +139,7 @@ function contextLines(item: QueueItem): string {
       `This query is part of the research question: ${item.rootQuery}`,
     );
   }
-  const splitFrom = item.splitFrom ?? "";
+  const splitFrom = item.splitFrom;
   if (splitFrom !== "" && splitFrom !== item.rootQuery) {
     lines.push(`This query was split from: ${splitFrom}`);
   }
@@ -157,7 +157,7 @@ function renderResults(results: SearchResult[]): string {
 }
 
 function renderSnippets(r: SearchResult): string {
-  return (r.snippets ?? []).map((s) => `\n   ---\n${s}`).join("");
+  return r.snippets.map((s) => `\n   ---\n${s}`).join("");
 }
 
 function renderExplored(explored: string[]): string {
@@ -168,7 +168,7 @@ function renderExplored(explored: string[]): string {
 }
 
 function instructions(config: Config): string {
-  const enrich = config.enrich === true;
+  const enrich = config.enrich;
   const shape = enrich
     ? '{"summary": string, "background": string, "recommendedQueries": string[]}'
     : '{"summary": string, "recommendedQueries": string[]}';
@@ -221,14 +221,14 @@ export function findingToItem(finding: Finding): ReportItem {
     fmsg("No rootQuery", `query=${finding.query}`),
   );
   const head = `### ${finding.query}\n${finding.summary}`;
-  const background = finding.background ?? "";
+  const background = finding.background;
   const text =
     background === "" ? head : `${head}\n\n${BACKGROUND_LABEL}\n${background}`;
   return {root: finding.rootQuery, text};
 }
 
 export function reportQuestions(findings: Finding[]): string[] {
-  const roots = findings.map((f) => f.rootQuery ?? "");
+  const roots = findings.map((f) => f.rootQuery);
   return [...new Set(roots.filter((r) => r !== ""))];
 }
 

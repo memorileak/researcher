@@ -2,14 +2,16 @@ import {assert, Trace} from "unhappy";
 import {asRecord, isNonEmptyString} from "../lib/parse.js";
 
 export class Decomposition {
-  atomic: boolean | undefined;
-  subQueries: string[] | undefined;
+  atomic: boolean;
+  subQueries: string[];
+
+  constructor() {
+    this.atomic = false;
+    this.subQueries = [];
+  }
 
   static new(): Decomposition {
-    const o = new Decomposition();
-    o.atomic = undefined;
-    o.subQueries = undefined;
-    return o;
+    return new Decomposition();
   }
 
   static parse(raw: unknown): Decomposition {

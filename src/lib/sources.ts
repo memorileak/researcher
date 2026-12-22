@@ -6,8 +6,8 @@ export function renderSources(findings: Finding[]): string {
 }
 
 function renderFindingSources(finding: Finding): string {
-  const links = (finding.results ?? []).map(
-    (r) => `- [${escapeTitle(r.title ?? "")}](${r.url})`,
+  const links = finding.results.map(
+    (r) => `- [${escapeTitle(r.title)}](${r.url})`,
   );
   const body = links.length > 0 ? links : ["- (no sources)"];
   return [`### ${finding.query}`, ...body].join("\n");

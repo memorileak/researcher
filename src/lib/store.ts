@@ -1,6 +1,7 @@
 import {mkdir, readFile, rename, writeFile, access} from "node:fs/promises";
 import path from "node:path";
 import {assert, attempt, Trace, tryCatch} from "unhappy";
+import {isNonEmptyString} from "./parse.js";
 import {ResearchState} from "../struct/ResearchState.js";
 
 const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -71,7 +72,7 @@ export async function saveState(
 ): Promise<void> {
   const fmsg = (...m: (string | Trace)[]) => `[saveState] ${m.join("; ")}`;
   const trc = Trace.new();
-  assert(state.slug !== undefined, fmsg("State has no slug", trc));
+  assert(isNonEmptyString(state.slug), fmsg("State has no slug", trc));
   const file = statePath(baseDir, state.slug);
   trc.push("file", file);
 

@@ -72,10 +72,10 @@ test("InitNode: new research seeds queue/explored and saves", async () => {
     assert.equal(action, "pick");
     const saved = await loadState(dir, "s");
     assert.deepEqual(
-      saved.queue?.map((q) => q.query),
+      saved.queue.map((q) => q.query),
       ["a", "b"],
     );
-    assert.deepEqual([...(saved.explored ?? [])], ["a", "b"]);
+    assert.deepEqual([...saved.explored], ["a", "b"]);
   });
 });
 
@@ -96,7 +96,7 @@ test("InitNode: derives a slug when none is given", async () => {
     await new InitNode(Command.parse(["new", "--query", "Hello World"])).run(
       shared,
     );
-    assert.match(shared.state?.slug ?? "", /^hello-world-/);
+    assert.match(shared.state.slug, /^hello-world-/);
   });
 });
 
@@ -144,8 +144,8 @@ test("InitNode: resume overrides are applied and saved", async () => {
     const cmd = Command.parse(["resume", "o", "--search-top-k", "3"]);
     await new InitNode(cmd).run(makeShared(dir));
     const saved = await loadState(dir, "o");
-    assert.equal(saved.config?.searchTopK, 3);
-    assert.equal(saved.config?.maxSummaryWords, 700);
+    assert.equal(saved.config.searchTopK, 3);
+    assert.equal(saved.config.maxSummaryWords, 700);
   });
 });
 
@@ -166,13 +166,13 @@ test("PickQueryNode: dequeues FIFO into shared.current without saving", async ()
     await saveState(dir, state);
     const shared = makeShared(dir, {state});
     await new PickQueryNode().run(shared);
-    assert.equal(shared.current?.query, "a");
+    assert.equal(shared.current.query, "a");
     assert.deepEqual(
-      state.queue?.map((q) => q.query),
+      state.queue.map((q) => q.query),
       ["b"],
     );
     const onDisk = await loadState(dir, "p");
-    assert.equal(onDisk.queue?.length, 2);
+    assert.equal(onDisk.queue.length, 2);
   });
 });
 
@@ -192,10 +192,10 @@ test("SearchNode: searches with topK and stores results", async () => {
     const state = startState("s", ["a"]);
     const stub = stubFetch(() => "");
     const shared = makeShared(dir, {state, fetchFn: stub.fetchFn});
-    shared.current = state.queue?.[0];
+    shared.current = state.queue[0] ?? QueueItem.new();
     await new SearchNode().run(shared);
     assert.deepEqual(stub.braveQueries, ["a"]);
-    assert.equal(shared.results?.length, 1);
+    assert.equal(shared.results.length, 1);
   });
 });
 
@@ -206,7 +206,7 @@ test("SearchNode: surfaces Brave failures with context", async () => {
       state,
       fetchFn: async () => new Response("{}", {status: 500}),
     });
-    shared.current = state.queue?.[0];
+    shared.current = state.queue[0] ?? QueueItem.new();
     await assert.rejects(() => new SearchNode().run(shared), /Brave search/);
   });
 });
@@ -218,19 +218,19 @@ test("SummarizeNode: appends a finding, sets pendingReview and saves", async () 
     await saveState(dir, state);
     const stub = stubFetch(() => summaryReply("sum a", ["x", "y"]));
     const shared = makeShared(dir, {state, fetchFn: stub.fetchFn});
-    shared.current = state.queue?.shift();
+    shared.current = state.queue.shift() ?? QueueItem.new();
     shared.results = [];
     await new SummarizeNode().run(shared);
 
     const saved = await loadState(dir, "m");
-    assert.equal(saved.findings?.[0]?.summary, "sum a");
-    assert.equal(saved.findings?.[0]?.rootQuery, "a");
-    assert.deepEqual(saved.pendingReview?.finding?.recommendedQueries, [
+    assert.equal(saved.findings[0]?.summary, "sum a");
+    assert.equal(saved.findings[0]?.rootQuery, "a");
+    assert.deepEqual(saved.pendingReview.finding.recommendedQueries, [
       "x",
       "y",
     ]);
-    assert.equal(saved.pendingReview?.item?.query, "a");
-    assert.equal(saved.queue?.length, 0);
+    assert.equal(saved.pendingReview.item.query, "a");
+    assert.equal(saved.queue.length, 0);
     assert.match(stub.llmPrompts[0] ?? "", /Current query: a/);
   });
 });
@@ -241,15 +241,15 @@ test("SummarizeNode: malformed LLM output fails and leaves disk state valid", as
     await saveState(dir, state);
     const stub = stubFetch(() => "not json");
     const shared = makeShared(dir, {state, fetchFn: stub.fetchFn});
-    shared.current = state.queue?.shift();
+    shared.current = state.queue.shift() ?? QueueItem.new();
     shared.results = [];
     await assert.rejects(
       () => new SummarizeNode().run(shared),
       /Parse LLM reply/,
     );
     const saved = await loadState(dir, "m");
-    assert.equal(saved.queue?.length, 1);
-    assert.equal(saved.pendingReview, undefined);
+    assert.equal(saved.queue.length, 1);
+    assert.equal(saved.pendingReview.isPending(), false);
   });
 });
 
@@ -421,15 +421,15 @@ test("EnqueueSubQueriesNode: depth-first puts sub-queries before the queue, brea
       const action = await new EnqueueSubQueriesNode().run(shared);
       assert.equal(action, "continue");
       assert.deepEqual(
-        state.queue?.map((q) => q.query),
+        state.queue.map((q) => q.query),
         breadthFirst ? ["B", "s1", "s2"] : ["s1", "s2", "B"],
       );
-      assert.equal(state.pendingDecomposition, undefined);
+      assert.equal(state.pendingDecomposition.isPending(), false);
       assert.equal(state.status, "running");
-      assert.ok(state.explored?.has("s1") && state.explored.has("s2"));
+      assert.ok(state.explored.has("s1") && state.explored.has("s2"));
       const saved = await loadState(dir, "q");
-      assert.equal(saved.pendingDecomposition, undefined);
-      assert.equal(saved.queue?.length, 3);
+      assert.equal(saved.pendingDecomposition.isPending(), false);
+      assert.equal(saved.queue.length, 3);
     });
   }
 });
@@ -439,13 +439,13 @@ test("EnqueueSubQueriesNode: sub-queries carry root, split source and inherited 
     const {state, shared} = splitShared(dir, Config.defaults(), [], "done", [
       "s1",
     ]);
-    const compound = state.pendingDecomposition?.item;
+    const compound = state.pendingDecomposition.item;
     if (compound !== undefined) {
       compound.parentQuery = "par";
       compound.parentSummary = "par sum";
     }
     await new EnqueueSubQueriesNode().run(shared);
-    const sub = state.queue?.[0];
+    const sub = state.queue[0];
     assert.equal(sub?.rootQuery, "ROOT");
     assert.equal(sub?.decomposed, true);
     assert.equal(sub?.splitFrom, "a b");
@@ -462,7 +462,7 @@ test("EnqueueSubQueriesNode: stop and an empty list add nothing; end clears the 
       "continue",
     );
     assert.deepEqual(
-      stop.state.queue?.map((q) => q.query),
+      stop.state.queue.map((q) => q.query),
       ["B"],
     );
 
@@ -471,11 +471,11 @@ test("EnqueueSubQueriesNode: stop and an empty list add nothing; end clears the 
       await new EnqueueSubQueriesNode().run(empty.shared),
       "continue",
     );
-    assert.equal(empty.state.queue?.length, 1);
+    assert.equal(empty.state.queue.length, 1);
 
     const end = splitShared(dir, Config.defaults(), ["B", "C"], "end", []);
     assert.equal(await new EnqueueSubQueriesNode().run(end.shared), "finish");
-    assert.equal(end.state.queue?.length, 0);
+    assert.equal(end.state.queue.length, 0);
     assert.equal(end.state.status, "reporting");
   });
 });
@@ -511,7 +511,7 @@ test("InitNode: resume goes to review-split when a decomposition is pending", as
       shared,
     );
     assert.equal(action, "review-split");
-    assert.deepEqual(shared.state?.pendingDecomposition?.subQueries, [
+    assert.deepEqual(shared.state.pendingDecomposition.subQueries, [
       "s1",
       "s2",
     ]);
@@ -532,10 +532,8 @@ async function runDecompose(
     () => reply,
   );
   const shared = makeShared(dir, {state, fetchFn: stub.fetchFn});
-  shared.current = state.queue?.shift();
-  if (shared.current !== undefined) {
-    mutate(shared.current);
-  }
+  shared.current = state.queue.shift() ?? QueueItem.new();
+  mutate(shared.current);
   const action = await new DecomposeNode().run(shared);
   return {action, state, stub, dir};
 }
@@ -547,17 +545,13 @@ test("DecomposeNode: a compound query is saved as pending and not queued", async
     assert.equal(r.action, "split");
     assert.equal(r.stub.decomposePrompts.length, 1);
     assert.match(r.stub.decomposePrompts[0] ?? "", /Query: A B/);
-    assert.equal(r.state.queue?.length, 0);
+    assert.equal(r.state.queue.length, 0);
 
     const saved = await loadState(dir, "dc");
-    assert.equal(saved.pendingDecomposition?.item?.query, "A B");
-    assert.deepEqual(saved.pendingDecomposition?.subQueries, [
-      "s1",
-      "s2",
-      "s3",
-    ]);
-    assert.equal(saved.queue?.length, 0);
-    assert.equal(saved.pendingReview, undefined);
+    assert.equal(saved.pendingDecomposition.item.query, "A B");
+    assert.deepEqual(saved.pendingDecomposition.subQueries, ["s1", "s2", "s3"]);
+    assert.equal(saved.queue.length, 0);
+    assert.equal(saved.pendingReview.isPending(), false);
   });
 });
 
@@ -567,7 +561,7 @@ test("DecomposeNode: an atomic query goes to search and saves nothing pending", 
     const r = await runDecompose(dir, reply, Config.defaults());
     assert.equal(r.action, "search");
     assert.equal(r.stub.decomposePrompts.length, 1);
-    assert.equal(r.state.pendingDecomposition, undefined);
+    assert.equal(r.state.pendingDecomposition.isPending(), false);
   });
 });
 
@@ -576,7 +570,7 @@ test("DecomposeNode: one sub-query is treated as atomic", async () => {
     const reply = '{"atomic":false,"subQueries":["only"]}';
     const r = await runDecompose(dir, reply, Config.defaults());
     assert.equal(r.action, "search");
-    assert.equal(r.state.pendingDecomposition, undefined);
+    assert.equal(r.state.pendingDecomposition.isPending(), false);
   });
 });
 
@@ -593,7 +587,7 @@ test("DecomposeNode: skipped without an LLM call when decomposed or --no-decompo
     );
     assert.equal(decomposed.action, "search");
     assert.equal(decomposed.stub.decomposePrompts.length, 0);
-    assert.equal(decomposed.state.pendingDecomposition, undefined);
+    assert.equal(decomposed.state.pendingDecomposition.isPending(), false);
 
     const off = await runDecompose(
       dir,
@@ -612,8 +606,8 @@ test("DecomposeNode: a malformed reply fails loudly and saves nothing pending", 
       /Parse JSON/,
     );
     const saved = await loadState(dir, "dc");
-    assert.equal(saved.pendingDecomposition, undefined);
-    assert.equal(saved.queue?.length, 1);
+    assert.equal(saved.pendingDecomposition.isPending(), false);
+    assert.equal(saved.queue.length, 1);
   });
 });
 
@@ -634,9 +628,10 @@ test("EnqueueNode: follow-ups keep the parent's rootQuery and are not decomposed
     state.pendingReview = p;
     const shared = makeShared(dir, {state});
     shared.nextQueries = ["x"];
+    shared.reviewCommand = "done";
     await new EnqueueNode().run(shared);
 
-    const added = state.queue?.[0];
+    const added = state.queue[0];
     assert.equal(added?.rootQuery, "ROOT");
     assert.equal(added?.decomposed, false);
     assert.equal(added?.splitFrom, "");
@@ -650,20 +645,21 @@ test("EnqueueNode: enqueues with parent info; duplicates are explored again", as
     state.pendingReview = pending("a", "sum a", []);
     const shared = makeShared(dir, {state});
     shared.nextQueries = ["a", "new"];
+    shared.reviewCommand = "done";
     const action = await new EnqueueNode().run(shared);
 
     assert.equal(action, "continue");
     assert.deepEqual(
-      state.queue?.map((q) => q.query),
+      state.queue.map((q) => q.query),
       ["a", "new"],
     );
-    assert.equal(state.queue?.[1]?.parentQuery, "a");
-    assert.equal(state.queue?.[1]?.parentSummary, "sum a");
-    assert.deepEqual([...(state.explored ?? [])], ["a", "new"]);
-    assert.equal(state.pendingReview, undefined);
+    assert.equal(state.queue[1]?.parentQuery, "a");
+    assert.equal(state.queue[1]?.parentSummary, "sum a");
+    assert.deepEqual([...state.explored], ["a", "new"]);
+    assert.equal(state.pendingReview.isPending(), false);
     const saved = await loadState(dir, "e");
-    assert.equal(saved.queue?.length, 2);
-    assert.equal(saved.pendingReview, undefined);
+    assert.equal(saved.queue.length, 2);
+    assert.equal(saved.pendingReview.isPending(), false);
     assert.equal(saved.status, "running");
   });
 });
@@ -671,14 +667,15 @@ test("EnqueueNode: enqueues with parent info; duplicates are explored again", as
 test("EnqueueNode: an empty list continues while the queue is non-empty", async () => {
   await withTmp(async (dir) => {
     const state = startState("e", ["a", "b"]);
-    state.queue = state.queue?.slice(1) ?? [];
+    state.queue = state.queue.slice(1);
     state.pendingReview = pending("a", "s", []);
     const shared = makeShared(dir, {state});
     shared.nextQueries = [];
+    shared.reviewCommand = "done";
     assert.equal(await new EnqueueNode().run(shared), "continue");
     const saved = await loadState(dir, "e");
     assert.equal(saved.status, "running");
-    assert.equal(saved.queue?.length, 1);
+    assert.equal(saved.queue.length, 1);
   });
 });
 
@@ -689,6 +686,7 @@ test("EnqueueNode: an empty list with an empty queue finishes", async () => {
     state.pendingReview = pending("a", "s", []);
     const shared = makeShared(dir, {state});
     shared.nextQueries = [];
+    shared.reviewCommand = "done";
     assert.equal(await new EnqueueNode().run(shared), "finish");
     assert.equal((await loadState(dir, "e")).status, "reporting");
   });
@@ -697,21 +695,22 @@ test("EnqueueNode: an empty list with an empty queue finishes", async () => {
 test("EnqueueNode: stop keeps the queue; end empties it and finishes", async () => {
   await withTmp(async (dir) => {
     const state = startState("e", ["a", "b", "c"]);
-    state.queue = state.queue?.slice(1) ?? [];
+    state.queue = state.queue.slice(1);
     state.pendingReview = pending("a", "s", []);
     const shared = makeShared(dir, {state});
     shared.nextQueries = [];
+    shared.reviewCommand = "done";
     shared.reviewCommand = "stop";
     assert.equal(await new EnqueueNode().run(shared), "continue");
-    assert.equal((await loadState(dir, "e")).queue?.length, 2);
+    assert.equal((await loadState(dir, "e")).queue.length, 2);
 
     state.pendingReview = pending("b", "s", []);
     shared.reviewCommand = "end";
     assert.equal(await new EnqueueNode().run(shared), "finish");
     const saved = await loadState(dir, "e");
-    assert.equal(saved.queue?.length, 0);
+    assert.equal(saved.queue.length, 0);
     assert.equal(saved.status, "reporting");
-    assert.equal(saved.pendingReview, undefined);
+    assert.equal(saved.pendingReview.isPending(), false);
   });
 });
 
@@ -807,7 +806,7 @@ test("InitNode: new saves the order from --breadth-first", async () => {
     await new InitNode(
       Command.parse(["new", "--query", "a", "--slug", "depth"]),
     ).run(depth);
-    assert.equal(depth.state?.config?.breadthFirst, false);
+    assert.equal(depth.state.config?.breadthFirst, false);
 
     const breadth = makeShared(dir);
     await new InitNode(
@@ -820,7 +819,7 @@ test("InitNode: new saves the order from --breadth-first", async () => {
         "--breadth-first",
       ]),
     ).run(breadth);
-    assert.equal(breadth.state?.config?.breadthFirst, true);
+    assert.equal(breadth.state.config?.breadthFirst, true);
   });
 });
 
@@ -838,8 +837,8 @@ test("InitNode: decompose flags are saved on new and override on resume", async 
         "3",
       ]),
     ).run(first);
-    assert.equal(first.state?.config?.decompose, true);
-    assert.equal(first.state?.config?.maxSubQueries, 3);
+    assert.equal(first.state.config?.decompose, true);
+    assert.equal(first.state.config?.maxSubQueries, 3);
 
     const second = makeShared(dir);
     await new InitNode(
@@ -851,11 +850,11 @@ test("InitNode: decompose flags are saved on new and override on resume", async 
         "5",
       ]),
     ).run(second);
-    assert.equal(second.state?.config?.decompose, false);
-    assert.equal(second.state?.config?.maxSubQueries, 5);
+    assert.equal(second.state.config?.decompose, false);
+    assert.equal(second.state.config?.maxSubQueries, 5);
     const saved = await loadState(dir, "d");
-    assert.equal(saved.config?.decompose, false);
-    assert.equal(saved.config?.maxSubQueries, 5);
+    assert.equal(saved.config.decompose, false);
+    assert.equal(saved.config.maxSubQueries, 5);
   });
 });
 
@@ -864,19 +863,17 @@ test("EnqueueNode: depth-first puts new queries first, breadth-first last", asyn
     await withTmp(async (dir) => {
       const config = Config.parse({breadthFirst});
       const state = ResearchState.start("e", ["a", "b"], config);
-      state.queue = state.queue?.slice(1) ?? [];
+      state.queue = state.queue.slice(1);
       state.pendingReview = pending("a", "sum a", []);
       const shared = makeShared(dir, {state});
       shared.nextQueries = ["a1", "a2"];
+      shared.reviewCommand = "done";
       assert.equal(await new EnqueueNode().run(shared), "continue");
       assert.deepEqual(
-        state.queue?.map((q) => q.query),
+        state.queue.map((q) => q.query),
         breadthFirst ? ["b", "a1", "a2"] : ["a1", "a2", "b"],
       );
-      assert.equal(
-        state.queue?.find((q) => q.query === "a2")?.parentQuery,
-        "a",
-      );
+      assert.equal(state.queue.find((q) => q.query === "a2")?.parentQuery, "a");
     });
   }
 });

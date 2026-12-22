@@ -41,11 +41,11 @@ test("Env.parse fails for each missing or invalid variable", () => {
 test("ResearchState.start seeds queue and explored from the queries", () => {
   const s = ResearchState.start("slug", ["a", "b"], Config.defaults());
   assert.deepEqual(
-    s.queue?.map((q) => q.query),
+    s.queue.map((q) => q.query),
     ["a", "b"],
   );
-  assert.deepEqual([...(s.explored ?? [])], ["a", "b"]);
-  assert.equal(s.queue?.[0]?.parentQuery, "");
+  assert.deepEqual([...s.explored], ["a", "b"]);
+  assert.equal(s.queue[0]?.parentQuery, "");
   assert.equal(s.status, "running");
 });
 
@@ -98,7 +98,7 @@ test("ResearchState.parse restores pendingReview", () => {
     },
   };
   const s = ResearchState.parse({...raw, pendingReview: pending});
-  assert.equal(s.pendingReview?.finding?.summary, "s");
+  assert.equal(s.pendingReview.finding.summary, "s");
   assert.throws(
     () => ResearchState.parse({...raw, pendingReview: {item: 1}}),
     /pendingReview/,
@@ -131,23 +131,26 @@ test("ResearchState.parse requires config.breadthFirst", () => {
 
 test("ResearchState.start sets root items and no pending decomposition", () => {
   const s = ResearchState.start("s", ["a b"], Config.defaults());
-  const item = s.queue?.[0];
+  const item = s.queue[0];
   assert.equal(item?.rootQuery, "a b");
   assert.equal(item?.decomposed, false);
   assert.equal(item?.splitFrom, "");
-  assert.equal(s.pendingDecomposition, undefined);
+  assert.equal(s.pendingDecomposition.isPending(), false);
   const json = JSON.parse(JSON.stringify(s));
   assert.equal(json.pendingDecomposition, null);
-  assert.equal(ResearchState.parse(json).pendingDecomposition, undefined);
+  assert.equal(
+    ResearchState.parse(json).pendingDecomposition.isPending(),
+    false,
+  );
 });
 
 test("ResearchState round-trips pendingDecomposition and rejects both pendings", () => {
   const s = ResearchState.start("s", ["a"], Config.defaults());
-  const item = s.queue?.[0];
+  const item = s.queue[0];
   const raw = JSON.parse(JSON.stringify(s));
   raw.pendingDecomposition = {item, subQueries: ["x", "y"]};
   const parsed = ResearchState.parse(raw);
-  assert.deepEqual(parsed.pendingDecomposition?.subQueries, ["x", "y"]);
+  assert.deepEqual(parsed.pendingDecomposition.subQueries, ["x", "y"]);
   raw.pendingReview = {
     item,
     finding: {
@@ -161,4 +164,84 @@ test("ResearchState round-trips pendingDecomposition and rejects both pendings",
     },
   };
   assert.throws(() => ResearchState.parse(raw), /Both pendingReview/);
+});
+
+const fixtureItem = {
+  query: "q",
+  parentQuery: "",
+  parentSummary: "",
+  rootQuery: "q",
+  decomposed: false,
+  splitFrom: "",
+};
+
+const fixtureFinding = {
+  query: "q",
+  parentQuery: "",
+  rootQuery: "q",
+  summary: "s",
+  background: "",
+  results: [{title: "t", url: "http://u", snippets: ["x"]}],
+  recommendedQueries: ["r"],
+};
+
+function fixtureState(extra: Record<string, unknown>): Record<string, unknown> {
+  return {
+    version: 5,
+    slug: "slug",
+    config: JSON.parse(JSON.stringify(Config.defaults())),
+    queue: [fixtureItem],
+    explored: ["q"],
+    findings: [fixtureFinding],
+    pendingReview: null,
+    pendingDecomposition: null,
+    status: "running",
+    ...extra,
+  };
+}
+
+test("v5 state with nothing pending round-trips byte for byte", () => {
+  const raw = fixtureState({});
+  const out = JSON.parse(JSON.stringify(ResearchState.parse(raw)));
+  assert.deepEqual(out, raw);
+});
+
+test("v5 state with pendingReview round-trips byte for byte", () => {
+  const raw = fixtureState({
+    pendingReview: {item: fixtureItem, finding: fixtureFinding},
+  });
+  const out = JSON.parse(JSON.stringify(ResearchState.parse(raw)));
+  assert.deepEqual(out, raw);
+});
+
+test("v5 state with pendingDecomposition round-trips byte for byte", () => {
+  const raw = fixtureState({
+    pendingDecomposition: {item: fixtureItem, subQueries: ["a", "b"]},
+  });
+  const out = JSON.parse(JSON.stringify(ResearchState.parse(raw)));
+  assert.deepEqual(out, raw);
+});
+
+test("ResearchState.parse rejects both pendings set", () => {
+  const raw = fixtureState({
+    pendingReview: {item: fixtureItem, finding: fixtureFinding},
+    pendingDecomposition: {item: fixtureItem, subQueries: ["a"]},
+  });
+  assert.throws(() => ResearchState.parse(raw), /Both pending/);
+});
+
+test("ResearchState.parse rejects a non-5 version", () => {
+  assert.throws(() => ResearchState.parse(fixtureState({version: 4})), /older/);
+});
+
+test("ResearchState.new is zero-valued and serializes with null pendings", () => {
+  const s = ResearchState.new();
+  assert.equal(s.version, 0);
+  assert.equal(s.slug, "");
+  assert.deepEqual(s.queue, []);
+  assert.equal(s.explored.size, 0);
+  assert.equal(s.status, "running");
+  const json = JSON.parse(JSON.stringify(s));
+  assert.equal(json.pendingReview, null);
+  assert.deepEqual(json.explored, []);
 });

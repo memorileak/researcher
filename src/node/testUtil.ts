@@ -113,7 +113,9 @@ export function makeShared(
   const shared = Shared.new();
   shared.baseDir = baseDir;
   shared.env = testEnv(opts.contextTokens);
-  shared.state = opts.state;
+  if (opts.state !== undefined) {
+    shared.state = opts.state;
+  }
   shared.fetchFn = opts.fetchFn;
   shared.ask = opts.ask;
   return shared;

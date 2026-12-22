@@ -12,28 +12,31 @@ import {
 } from "../lib/providers/registry.js";
 
 export class Env {
-  braveApiKey: string | undefined;
-  llmApiKey: string | undefined;
-  llmBaseUrl: string | undefined;
-  llmModel: string | undefined;
-  llmContextTokens: number | undefined;
-  llmProvider: ProviderName | undefined;
-  llmApiStyle: ApiStyle | undefined;
-  llmMaxOutputTokens: number | undefined;
-  llmExtraHeaders: Record<string, string> | undefined;
+  braveApiKey: string;
+  llmApiKey: string;
+  llmBaseUrl: string;
+  llmModel: string;
+  llmContextTokens: number;
+  llmProvider: ProviderName;
+  llmApiStyle: ApiStyle;
+  /** 0 means unset: the provider default applies. */
+  llmMaxOutputTokens: number;
+  llmExtraHeaders: Record<string, string>;
+
+  constructor() {
+    this.braveApiKey = "";
+    this.llmApiKey = "";
+    this.llmBaseUrl = "";
+    this.llmModel = "";
+    this.llmContextTokens = 0;
+    this.llmProvider = DEFAULT_PROVIDER;
+    this.llmApiStyle = PRESETS[DEFAULT_PROVIDER].defaultStyle;
+    this.llmMaxOutputTokens = 0;
+    this.llmExtraHeaders = {};
+  }
 
   static new(): Env {
-    const o = new Env();
-    o.braveApiKey = undefined;
-    o.llmApiKey = undefined;
-    o.llmBaseUrl = undefined;
-    o.llmModel = undefined;
-    o.llmContextTokens = undefined;
-    o.llmProvider = undefined;
-    o.llmApiStyle = undefined;
-    o.llmMaxOutputTokens = undefined;
-    o.llmExtraHeaders = undefined;
-    return o;
+    return new Env();
   }
 
   static parse(raw: unknown): Env {
@@ -110,9 +113,9 @@ function parseStyle(raw: unknown, provider: ProviderName): ApiStyle {
   return raw;
 }
 
-function parseMaxOutput(raw: unknown): number | undefined {
+function parseMaxOutput(raw: unknown): number {
   if (raw === undefined || raw === "") {
-    return undefined;
+    return 0;
   }
   const n = Number(raw);
   assert(

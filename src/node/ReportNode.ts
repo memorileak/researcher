@@ -3,15 +3,7 @@ import {makeChat} from "../lib/llm.js";
 import {reduceToReport} from "../lib/mapReduce.js";
 import {Node} from "../lib/pocketflow.js";
 import {findingToItem, reportQuestions} from "../lib/prompt.js";
-import {
-  needBaseDir,
-  needConfig,
-  needEnv,
-  needFetch,
-  needFindings,
-  needSlug,
-  needState,
-} from "../lib/shared.js";
+import {needBaseDir, needFetch, needSlug, needState} from "../lib/shared.js";
 import {renderSources} from "../lib/sources.js";
 import {reportPath, saveState, writeFileAtomic} from "../lib/store.js";
 import {inputBudget} from "../lib/tokens.js";
@@ -32,11 +24,10 @@ export class ReportNode extends Node<Shared> {
     const fmsg = (...m: (string | Trace)[]) =>
       `[ReportNode.prep] ${m.join("; ")}`;
     const state = needState(shared);
-    const env = needEnv(shared);
-    const maxWords = needConfig(state).maxFinalReportWords;
-    assert(maxWords !== undefined, fmsg("No maxFinalReportWords"));
-    assert(env.llmContextTokens !== undefined, fmsg("No context tokens"));
-    const findings = needFindings(state);
+    const env = shared.env;
+    const maxWords = state.config.maxFinalReportWords;
+    assert(env.llmContextTokens > 0, fmsg("No context tokens"));
+    const findings = state.findings;
     assert(findings.length > 0, fmsg("No findings to report"));
 
     return {

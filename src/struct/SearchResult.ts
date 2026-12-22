@@ -2,16 +2,18 @@ import {assert, Trace} from "unhappy";
 import {asRecord, isNonEmptyString, isStringArray} from "../lib/parse.js";
 
 export class SearchResult {
-  title: string | undefined;
-  url: string | undefined;
-  snippets: string[] | undefined;
+  title: string;
+  url: string;
+  snippets: string[];
+
+  constructor() {
+    this.title = "";
+    this.url = "";
+    this.snippets = [];
+  }
 
   static new(): SearchResult {
-    const o = new SearchResult();
-    o.title = undefined;
-    o.url = undefined;
-    o.snippets = undefined;
-    return o;
+    return new SearchResult();
   }
 
   static parse(raw: unknown): SearchResult {

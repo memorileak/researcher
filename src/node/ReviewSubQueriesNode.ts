@@ -6,13 +6,7 @@ import {
   type SubQueryReviewView,
 } from "../lib/review.js";
 import {runReview, type Reviewed} from "../lib/runReview.js";
-import {
-  needAsk,
-  needBaseDir,
-  needExplored,
-  needSlug,
-  needState,
-} from "../lib/shared.js";
+import {needAsk, needBaseDir, needSlug, needState} from "../lib/shared.js";
 import {reviewPath} from "../lib/store.js";
 import type {AskFn, Shared} from "../struct/Shared.js";
 
@@ -24,16 +18,13 @@ export class ReviewSubQueriesNode extends Node<Shared> {
       `[ReviewSubQueriesNode.prep] ${m.join("; ")}`;
     const state = needState(shared);
     const pending = state.pendingDecomposition;
-    assert(pending?.item !== undefined, fmsg("No pending decomposition"));
-    assert(pending.subQueries !== undefined, fmsg("No pending sub-queries"));
-    assert(pending.item.query !== undefined, fmsg("No compound query"));
-    assert(pending.item.rootQuery !== undefined, fmsg("No root query"));
+    assert(pending.isPending(), fmsg("No pending decomposition"));
     const view: SubQueryReviewView = {
       file: reviewPath(needBaseDir(shared), needSlug(state)),
       compound: pending.item.query,
       root: pending.item.rootQuery,
       subQueries: pending.subQueries,
-      explored: [...needExplored(state)],
+      explored: [...state.explored],
     };
     return {view, ask: needAsk(shared)};
   }

@@ -3,20 +3,23 @@ import type {FetchFn} from "../../struct/Shared.js";
 export type ChatMessage = {role: "system" | "user"; content: string};
 
 export class ChatRequest {
-  messages: ChatMessage[] | undefined;
-  model: string | undefined;
-  baseUrl: string | undefined;
-  headers: Record<string, string> | undefined;
-  maxOutputTokens: number | undefined;
+  messages: ChatMessage[];
+  model: string;
+  baseUrl: string;
+  headers: Record<string, string>;
+  /** 0 means unset: the protocol default applies. */
+  maxOutputTokens: number;
+
+  constructor() {
+    this.messages = [];
+    this.model = "";
+    this.baseUrl = "";
+    this.headers = {};
+    this.maxOutputTokens = 0;
+  }
 
   static new(): ChatRequest {
-    const o = new ChatRequest();
-    o.messages = undefined;
-    o.model = undefined;
-    o.baseUrl = undefined;
-    o.headers = undefined;
-    o.maxOutputTokens = undefined;
-    return o;
+    return new ChatRequest();
   }
 }
 

@@ -74,8 +74,8 @@ test("flow: two iterations to a report with Sources", async () => {
     assert.match(report, /### x\n- \[T x\]/);
     const saved = await loadState(dir, "s");
     assert.equal(saved.status, "done");
-    assert.equal(saved.findings?.length, 2);
-    assert.deepEqual([...(saved.explored ?? [])], ["a", "x"]);
+    assert.equal(saved.findings.length, 2);
+    assert.deepEqual([...saved.explored], ["a", "x"]);
   });
 });
 
@@ -113,8 +113,8 @@ test("flow: an empty list keeps exploring queued queries until the queue is empt
     assert.deepEqual(stub.braveQueries, ["a", "b"]);
     const saved = await loadState(dir, "s");
     assert.equal(saved.status, "done");
-    assert.equal(saved.queue?.length, 0);
-    assert.equal(saved.findings?.length, 2);
+    assert.equal(saved.queue.length, 0);
+    assert.equal(saved.findings.length, 2);
     assert.match(await readFile(reportPath(dir, "s"), "utf8"), /## Sources/);
   });
 });
@@ -134,8 +134,8 @@ test("flow: user edits are honored and duplicates are explored again", async () 
 
     assert.deepEqual(stub.braveQueries, ["a", "a"]);
     const saved = await loadState(dir, "s");
-    assert.equal(saved.findings?.length, 2);
-    assert.deepEqual([...(saved.explored ?? [])], ["a"]);
+    assert.equal(saved.findings.length, 2);
+    assert.deepEqual([...saved.explored], ["a"]);
   });
 });
 
@@ -150,7 +150,7 @@ test("flow: crash during review resumes at review without repeating calls", asyn
       /interrupted/,
     );
     const mid = await loadState(dir, "s");
-    assert.ok(mid.pendingReview !== undefined);
+    assert.ok(mid.pendingReview.isPending());
     assert.equal(stub.braveQueries.length, 1);
 
     const ok = scriptedAsk(dir, "s", async () => {});
@@ -184,8 +184,8 @@ test("flow: crash during summarize re-runs only the in-flight query", async () =
       /llm down/,
     );
     const mid = await loadState(dir, "s");
-    assert.equal(mid.queue?.length, 1);
-    assert.equal(mid.findings?.length, 0);
+    assert.equal(mid.queue.length, 1);
+    assert.equal(mid.findings.length, 0);
 
     fail = false;
     await run(
@@ -194,7 +194,7 @@ test("flow: crash during summarize re-runs only the in-flight query", async () =
       stub,
       scriptedAsk(dir, "s", async () => {}),
     );
-    assert.equal((await loadState(dir, "s")).findings?.length, 2);
+    assert.equal((await loadState(dir, "s")).findings.length, 2);
   });
 });
 
@@ -341,7 +341,7 @@ test("flow: snippets reach the prompt and persist in state.json", async () => {
     );
     assert.match(summarizePrompt ?? "", /snippet for a/);
     const saved = await loadState(dir, "s");
-    assert.deepEqual(saved.findings?.[0]?.results?.[0]?.snippets, [
+    assert.deepEqual(saved.findings[0]?.results[0]?.snippets, [
       "snippet for a",
     ]);
   });
@@ -400,7 +400,7 @@ test("flow: enrich on stores background, never passes it to children, labels it 
     assert.match(child, /summary of a/);
     assert.doesNotMatch(child, /knowledge about a/);
     const saved = await loadState(dir, "s");
-    assert.equal(saved.findings?.[0]?.background, "knowledge about a");
+    assert.equal(saved.findings[0]?.background, "knowledge about a");
     const report =
       stub.llmPrompts.find((p) => p.includes("writing a research report")) ??
       "";
@@ -422,8 +422,8 @@ test("flow: --no-enrich omits background everywhere and resume keeps the saved s
     );
     assert.ok(stub.llmPrompts.every((p) => !p.includes("background")));
     const saved = await loadState(dir, "s");
-    assert.equal(saved.config?.enrich, false);
-    assert.equal(saved.findings?.[0]?.background, "");
+    assert.equal(saved.config.enrich, false);
+    assert.equal(saved.findings[0]?.background, "");
     const report =
       stub.llmPrompts.find((p) => p.includes("writing a research report")) ??
       "";
@@ -476,7 +476,7 @@ test("flow: end skips the queue and reports the findings so far", async () => {
     assert.doesNotMatch(report, /### b/);
     const saved = await loadState(dir, "s");
     assert.equal(saved.status, "done");
-    assert.equal(saved.queue?.length, 0);
+    assert.equal(saved.queue.length, 0);
   });
 });
 
@@ -501,7 +501,7 @@ test("flow: resume after end goes to the report without searching", async () => 
     );
     const mid = await loadState(dir, "s");
     assert.equal(mid.status, "reporting");
-    assert.equal(mid.queue?.length, 0);
+    assert.equal(mid.queue.length, 0);
 
     fail = false;
     await run(
@@ -630,9 +630,9 @@ test("flow: a compound root is split, never searched, and sub-queries are explor
     assert.match(stub.decomposePrompts[0] ?? "", new RegExp(COMPOUND));
     const saved = await loadState(dir, "s");
     assert.equal(saved.status, "done");
-    assert.equal(saved.pendingDecomposition, undefined);
-    assert.equal(saved.findings?.length, 6);
-    assert.ok(saved.findings?.every((f) => f.rootQuery === COMPOUND));
+    assert.equal(saved.pendingDecomposition.isPending(), false);
+    assert.equal(saved.findings.length, 6);
+    assert.ok(saved.findings.every((f) => f.rootQuery === COMPOUND));
   });
 });
 
@@ -692,8 +692,8 @@ test("flow: crash during the sub-query review resumes there without another deco
       /interrupted/,
     );
     const mid = await loadState(dir, "s");
-    assert.deepEqual(mid.pendingDecomposition?.subQueries, SUBS);
-    assert.equal(mid.queue?.length, 0);
+    assert.deepEqual(mid.pendingDecomposition.subQueries, SUBS);
+    assert.equal(mid.queue.length, 0);
     assert.equal(stub.braveQueries.length, 0);
     assert.equal(stub.decomposePrompts.length, 1);
 
@@ -736,8 +736,8 @@ test("flow: stop on the only compound root fails the report with 'No findings to
     assert.equal(stub.braveQueries.length, 0);
     const saved = await loadState(dir, "s");
     assert.equal(saved.status, "reporting");
-    assert.equal(saved.queue?.length, 0);
-    assert.equal(saved.pendingDecomposition, undefined);
+    assert.equal(saved.queue.length, 0);
+    assert.equal(saved.pendingDecomposition.isPending(), false);
   });
 });
 

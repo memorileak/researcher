@@ -186,8 +186,8 @@ importers:
   .:
     dependencies:
       unhappy:
-        specifier: https://github.com/memorileak/unhappy/releases/download/v1.0.4/unhappy-1.0.4.tgz
-        version: https://github.com/memorileak/unhappy/releases/download/v1.0.4/unhappy-1.0.4.tgz
+        specifier: https://github.com/memorileak/unhappy/releases/download/v1.0.5/unhappy-1.0.5.tgz
+        version: https://github.com/memorileak/unhappy/releases/download/v1.0.5/unhappy-1.0.5.tgz
     devDependencies:
       '@biomejs/biome':
         specifier: ^2.6.11
@@ -415,9 +415,9 @@ packages:
   undici-types@8.9.0:
     resolution: {integrity: sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==}
 
-  unhappy@https://github.com/memorileak/unhappy/releases/download/v1.0.4/unhappy-1.0.4.tgz:
-    resolution: {integrity: sha512-gf3GM2aWVun07PrOAItnRoQxhH1uPhxygeocQsWHDjBcluDVW1kpMGA2HSxFRVX1A6ywDtvIRsoMh2MbSeJiCw==, tarball: https://github.com/memorileak/unhappy/releases/download/v1.0.4/unhappy-1.0.4.tgz}
-    version: 1.0.4
+  unhappy@https://github.com/memorileak/unhappy/releases/download/v1.0.5/unhappy-1.0.5.tgz:
+    resolution: {integrity: sha512-GzUrDYPFqOG00M1mZ9259sKcyB7avnunqJeHChdtrljjkmNvq26OufUtK0IwVP97r0nZG5H1+ay1B+QmkRMAJA==, tarball: https://github.com/memorileak/unhappy/releases/download/v1.0.5/unhappy-1.0.5.tgz}
+    version: 1.0.5
 
 snapshots:
 
@@ -559,4 +559,4 @@ snapshots:
 
   undici-types@8.9.0: {}
 
-  unhappy@https://github.com/memorileak/unhappy/releases/download/v1.0.4/unhappy-1.0.4.tgz: {}
+  unhappy@https://github.com/memorileak/unhappy/releases/download/v1.0.5/unhappy-1.0.5.tgz: {}

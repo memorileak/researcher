@@ -14,7 +14,7 @@ export const anthropic: Protocol = async (req, fetchFn) => {
   const messages = r.messages.filter((m) => m.role !== "system");
   const body: Record<string, unknown> = {
     model: r.model,
-    max_tokens: r.maxOutputTokens ?? DEFAULT_MAX_TOKENS,
+    max_tokens: maxTokens(r.maxOutputTokens),
     messages,
   };
   if (system !== "") {
@@ -51,4 +51,8 @@ function textBlock(block: unknown): string[] {
     return [];
   }
   return "text" in block && typeof block.text === "string" ? [block.text] : [];
+}
+
+function maxTokens(requested: number): number {
+  return requested > 0 ? requested : DEFAULT_MAX_TOKENS;
 }

@@ -1,4 +1,5 @@
 import {assert, attempt, str, Trace} from "unhappy";
+import {isNonEmptyString} from "./parse.js";
 import type {Env} from "../struct/Env.js";
 import {SearchResult} from "../struct/SearchResult.js";
 import type {FetchFn} from "../struct/Shared.js";
@@ -20,7 +21,7 @@ export async function braveSearch(
   const fmsg = (...m: (string | Trace)[]) => `[braveSearch] ${m.join("; ")}`;
   const trc = Trace.new();
   trc.pushEntries({query, ...limits});
-  assert(env.braveApiKey !== undefined, fmsg("No Brave API key", trc));
+  assert(isNonEmptyString(env.braveApiKey), fmsg("No Brave API key", trc));
   const apiKey = env.braveApiKey;
   assert(query.length <= MAX_QUERY_CHARS, fmsg("Query too long", trc));
   assert(

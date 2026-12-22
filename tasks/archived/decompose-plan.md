@@ -79,15 +79,15 @@ Tasks 2, 3, 4 and 8 depend only on Task 1 and can be done in any order after it.
 
 ## Risks and Mitigations
 
-| Risk | Impact | Mitigation |
-| ---- | ------ | ---------- |
-| Many fixtures use state version 4 or build `QueueItem`/`Finding` by hand | Med | Task 1 changes `testUtil.ts` helpers first and fixes all fixtures in the same task |
-| The LLM returns malformed JSON or ignores `maxSubQueries` | Med | Fail loudly (resume is the retry); the cap is prompt-only by spec |
-| More searches per root raise Brave 429 chance (no retry) | Med | Known limit, deferred in the spec; mention in the final summary |
-| Report prompt grows with many roots and sub-queries | Med | Map-reduce keeps root grouping; Task 8 tests a tiny `LLM_CONTEXT_TOKENS` |
-| Crash between pick and saved decomposition repeats the LLM call | Low | Accepted in the spec (single in-flight step) |
-| `pendingReview` and `pendingDecomposition` both set after a bug | Med | `InitNode` asserts they are never both set |
-| Every item decomposed makes each step cost one more LLM call | Low | Accepted by the user; `--no-decompose` is the opt-out |
+| Risk                                                                     | Impact | Mitigation                                                                         |
+| ------------------------------------------------------------------------ | ------ | ---------------------------------------------------------------------------------- |
+| Many fixtures use state version 4 or build `QueueItem`/`Finding` by hand | Med    | Task 1 changes `testUtil.ts` helpers first and fixes all fixtures in the same task |
+| The LLM returns malformed JSON or ignores `maxSubQueries`                | Med    | Fail loudly (resume is the retry); the cap is prompt-only by spec                  |
+| More searches per root raise Brave 429 chance (no retry)                 | Med    | Known limit, deferred in the spec; mention in the final summary                    |
+| Report prompt grows with many roots and sub-queries                      | Med    | Map-reduce keeps root grouping; Task 8 tests a tiny `LLM_CONTEXT_TOKENS`           |
+| Crash between pick and saved decomposition repeats the LLM call          | Low    | Accepted in the spec (single in-flight step)                                       |
+| `pendingReview` and `pendingDecomposition` both set after a bug          | Med    | `InitNode` asserts they are never both set                                         |
+| Every item decomposed makes each step cost one more LLM call             | Low    | Accepted by the user; `--no-decompose` is the opt-out                              |
 
 ## Open Questions
 

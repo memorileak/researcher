@@ -6,13 +6,7 @@ import {
   type ReviewView,
 } from "../lib/review.js";
 import {runReview, type Reviewed} from "../lib/runReview.js";
-import {
-  needAsk,
-  needBaseDir,
-  needExplored,
-  needSlug,
-  needState,
-} from "../lib/shared.js";
+import {needAsk, needBaseDir, needSlug, needState} from "../lib/shared.js";
 import {reviewPath} from "../lib/store.js";
 import type {AskFn, Shared} from "../struct/Shared.js";
 
@@ -23,19 +17,15 @@ export class ReviewQueriesNode extends Node<Shared> {
     const fmsg = (...m: (string | Trace)[]) =>
       `[ReviewQueriesNode.prep] ${m.join("; ")}`;
     const state = needState(shared);
-    const finding = state.pendingReview?.finding;
-    const recommended = finding?.recommendedQueries;
-    assert(recommended !== undefined, fmsg("No pending review"));
-    assert(finding?.query !== undefined, fmsg("No pending query"));
-    assert(finding.summary !== undefined, fmsg("No pending summary"));
-    assert(finding.background !== undefined, fmsg("No pending background"));
+    assert(state.pendingReview.isPending(), fmsg("No pending review"));
+    const finding = state.pendingReview.finding;
     const view: ReviewView = {
       file: reviewPath(needBaseDir(shared), needSlug(state)),
       query: finding.query,
       summary: finding.summary,
       background: finding.background,
-      recommended,
-      explored: [...needExplored(state)],
+      recommended: finding.recommendedQueries,
+      explored: [...state.explored],
     };
     return {view, ask: needAsk(shared)};
   }

@@ -6,15 +6,7 @@ import {
   parseSummaryResponse,
   toFinding,
 } from "../lib/prompt.js";
-import {
-  needBaseDir,
-  needConfig,
-  needEnv,
-  needExplored,
-  needFetch,
-  needFindings,
-  needState,
-} from "../lib/shared.js";
+import {needBaseDir, needFetch, needState} from "../lib/shared.js";
 import {saveState} from "../lib/store.js";
 import type {Config} from "../struct/Config.js";
 import type {Env} from "../struct/Env.js";
@@ -37,16 +29,15 @@ export class SummarizeNode extends Node<Shared> {
   async prep(shared: Shared): Promise<Prep> {
     const fmsg = (...m: (string | Trace)[]) =>
       `[SummarizeNode.prep] ${m.join("; ")}`;
-    assert(shared.current !== undefined, fmsg("No current item"));
-    assert(shared.results !== undefined, fmsg("No search results"));
+    assert(shared.current.query !== "", fmsg("No current item"));
     const state = needState(shared);
     return {
-      env: needEnv(shared),
+      env: shared.env,
       fetchFn: needFetch(shared),
       item: shared.current,
       results: shared.results,
-      explored: [...needExplored(state)],
-      config: needConfig(state),
+      explored: [...state.explored],
+      config: state.config,
     };
   }
 
@@ -61,7 +52,7 @@ export class SummarizeNode extends Node<Shared> {
       chat([{role: "user", content: buildSummaryPrompt(prep)}]),
     );
     const parsed = await attempt(fmsg("Parse LLM reply", trc), async () =>
-      parseSummaryResponse(reply, prep.config.enrich === true),
+      parseSummaryResponse(reply, prep.config.enrich),
     );
     return toFinding(prep.item, prep.results, parsed);
   }
@@ -76,7 +67,7 @@ export class SummarizeNode extends Node<Shared> {
     const pending = PendingReview.new();
     pending.item = prep.item;
     pending.finding = finding;
-    needFindings(state).push(finding);
+    state.findings.push(finding);
     state.pendingReview = pending;
     await attempt(fmsg("Save state", trc), () =>
       saveState(needBaseDir(shared), state),

@@ -54,7 +54,7 @@ Every picked item is decomposed unless `config.decompose` is off or the item has
 
 ### Shared data structure (`src/struct/`)
 
-Every structure is a class with public fields, `static new()` (all fields explicitly `undefined`) and `static parse(raw: unknown)`, per AGENTS.md.
+Every structure is a class with public fields, `static new()` (every field set to its type's zero value in the constructor: `""`, `0`, `false`, `[]`, `{}`, `new Set()`, nested `Child.new()`; never `undefined`) and `static parse(raw: unknown)`, per AGENTS.md. Absence is expressed by a zero value, not `undefined`: `pendingReview` and `pendingDecomposition` are always present and `isPending()` is true when `item.query !== ""`; `llmMaxOutputTokens` and `ChatRequest.maxOutputTokens` are `0` when unset; `Shared.reviewCommand` is `""` until a review ran. `Shared.fetchFn` and `Shared.ask` are the only `| undefined` fields (functions, not data). A zero value must never reach use: code at the point of use asserts it is non-empty (`> 0`, `!== ""`).
 
 ```ts
 class Config {
@@ -100,20 +100,20 @@ class PendingDecomposition {
 } // set after a split, cleared after EnqueueSubQueriesNode
 class ResearchState {
   // serialized to state.json (version: 5)
-  version: 5;
+  version: number; // 0 until parsed; parse asserts 5
   slug: string;
   config: Config;
   queue: QueueItem[];
   explored: string[]; // explored kept as array in JSON, Set in memory
   findings: Finding[];
-  pendingReview: PendingReview | undefined;
-  pendingDecomposition: PendingDecomposition | undefined; // null in JSON; never set with pendingReview
+  pendingReview: PendingReview; // isPending() false => null in JSON
+  pendingDecomposition: PendingDecomposition; // null in JSON; never pending together with pendingReview
   status: "running" | "reporting" | "done";
 }
 class Shared {
   state: ResearchState;
   env: Env;
-  current: QueueItem | undefined;
+  current: QueueItem;
   results: SearchResult[];
   nextQueries: string[];
 }
@@ -233,14 +233,14 @@ export class EnqueueNode extends Node<Shared> {
       `[EnqueueNode.post] ${m.join("; ")}`;
     const trc = Trace.new();
     const review = shared.state.pendingReview;
-    assert(review !== undefined, fmsg("No pending review", trc));
+    assert(review.isPending(), fmsg("No pending review", trc));
     trc.push("parent", review.item.query);
 
     for (const query of shared.nextQueries) {
       shared.state.queue.push(toQueueItem(query, review));
       shared.state.explored.add(query);
     }
-    shared.state.pendingReview = undefined;
+    shared.state.pendingReview = PendingReview.new();
     await attempt(fmsg("Save state", trc), () => saveState(shared.state));
 
     return shared.nextQueries.length > 0 ? "continue" : "finish";

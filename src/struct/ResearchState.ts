@@ -9,28 +9,30 @@ import {QueueItem} from "./QueueItem.js";
 export type ResearchStatus = "running" | "reporting" | "done";
 
 export class ResearchState {
-  version: 5 | undefined;
-  slug: string | undefined;
-  config: Config | undefined;
-  queue: QueueItem[] | undefined;
-  explored: Set<string> | undefined;
-  findings: Finding[] | undefined;
-  pendingReview: PendingReview | undefined;
-  pendingDecomposition: PendingDecomposition | undefined;
-  status: ResearchStatus | undefined;
+  version: number;
+  slug: string;
+  config: Config;
+  queue: QueueItem[];
+  explored: Set<string>;
+  findings: Finding[];
+  pendingReview: PendingReview;
+  pendingDecomposition: PendingDecomposition;
+  status: ResearchStatus;
+
+  constructor() {
+    this.version = 0;
+    this.slug = "";
+    this.config = Config.new();
+    this.queue = [];
+    this.explored = new Set();
+    this.findings = [];
+    this.pendingReview = PendingReview.new();
+    this.pendingDecomposition = PendingDecomposition.new();
+    this.status = "running";
+  }
 
   static new(): ResearchState {
-    const o = new ResearchState();
-    o.version = undefined;
-    o.slug = undefined;
-    o.config = undefined;
-    o.queue = undefined;
-    o.explored = undefined;
-    o.findings = undefined;
-    o.pendingReview = undefined;
-    o.pendingDecomposition = undefined;
-    o.status = undefined;
-    return o;
+    return new ResearchState();
   }
 
   static start(slug: string, queries: string[], config: Config): ResearchState {
@@ -41,8 +43,6 @@ export class ResearchState {
     o.queue = queries.map((q) => toRootItem(q));
     o.explored = new Set(queries);
     o.findings = [];
-    o.pendingReview = undefined;
-    o.pendingDecomposition = undefined;
     o.status = "running";
     return o;
   }
@@ -89,7 +89,7 @@ export class ResearchState {
       trc,
     );
     assert(
-      o.pendingReview === undefined || o.pendingDecomposition === undefined,
+      !o.pendingReview.isPending() || !o.pendingDecomposition.isPending(),
       fmsg("Both pendingReview and pendingDecomposition are set", trc),
     );
     o.status = status;
@@ -102,10 +102,12 @@ export class ResearchState {
       slug: this.slug,
       config: this.config,
       queue: this.queue,
-      explored: this.explored === undefined ? undefined : [...this.explored],
+      explored: [...this.explored],
       findings: this.findings,
-      pendingReview: this.pendingReview ?? null,
-      pendingDecomposition: this.pendingDecomposition ?? null,
+      pendingReview: this.pendingReview.isPending() ? this.pendingReview : null,
+      pendingDecomposition: this.pendingDecomposition.isPending()
+        ? this.pendingDecomposition
+        : null,
       status: this.status,
     };
   }
@@ -126,9 +128,9 @@ function parsePending(
   raw: unknown,
   fmsg: (...m: (string | Trace)[]) => string,
   trc: Trace,
-): PendingReview | undefined {
+): PendingReview {
   if (raw === undefined || raw === null) {
-    return undefined;
+    return PendingReview.new();
   }
   return attemptSync(fmsg("Parse pendingReview", trc), () =>
     PendingReview.parse(raw),
@@ -139,9 +141,9 @@ function parsePendingDecomposition(
   raw: unknown,
   fmsg: (...m: (string | Trace)[]) => string,
   trc: Trace,
-): PendingDecomposition | undefined {
+): PendingDecomposition {
   if (raw === undefined || raw === null) {
-    return undefined;
+    return PendingDecomposition.new();
   }
   return attemptSync(fmsg("Parse pendingDecomposition", trc), () =>
     PendingDecomposition.parse(raw),

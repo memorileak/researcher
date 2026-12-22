@@ -2,13 +2,7 @@ import {assert, attempt, Trace} from "unhappy";
 import {makeChat} from "../lib/llm.js";
 import {Node} from "../lib/pocketflow.js";
 import {buildDecomposePrompt, parseDecomposeResponse} from "../lib/prompt.js";
-import {
-  needBaseDir,
-  needConfig,
-  needEnv,
-  needFetch,
-  needState,
-} from "../lib/shared.js";
+import {needBaseDir, needFetch, needState} from "../lib/shared.js";
 import {saveState} from "../lib/store.js";
 import type {Config} from "../struct/Config.js";
 import type {Decomposition} from "../struct/Decomposition.js";
@@ -28,12 +22,12 @@ export class DecomposeNode extends Node<Shared> {
   async prep(shared: Shared): Promise<Prep> {
     const fmsg = (...m: (string | Trace)[]) =>
       `[DecomposeNode.prep] ${m.join("; ")}`;
-    assert(shared.current !== undefined, fmsg("No current item"));
+    assert(shared.current.query !== "", fmsg("No current item"));
     return {
-      env: needEnv(shared),
+      env: shared.env,
       fetchFn: needFetch(shared),
       item: shared.current,
-      config: needConfig(needState(shared)),
+      config: needState(shared).config,
     };
   }
 
@@ -65,10 +59,9 @@ export class DecomposeNode extends Node<Shared> {
       `[DecomposeNode.post] ${m.join("; ")}`;
     const trc = Trace.new();
     trc.push("query", prep.item.query);
-    if (decomposition === undefined || decomposition.atomic === true) {
+    if (decomposition === undefined || decomposition.atomic) {
       return "search";
     }
-    assert(decomposition.subQueries !== undefined, fmsg("No subQueries", trc));
 
     const state = needState(shared);
     const pending = PendingDecomposition.new();
@@ -83,5 +76,5 @@ export class DecomposeNode extends Node<Shared> {
 }
 
 function isSkipped(prep: Prep): boolean {
-  return prep.config.decompose !== true || prep.item.decomposed === true;
+  return !prep.config.decompose || prep.item.decomposed;
 }

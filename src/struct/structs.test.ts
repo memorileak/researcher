@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {Config} from "./Config.js";
+import {Decomposition} from "./Decomposition.js";
 import {Finding} from "./Finding.js";
 import {PendingDecomposition} from "./PendingDecomposition.js";
+import {PendingReview} from "./PendingReview.js";
 import {QueueItem} from "./QueueItem.js";
 import {SearchResult} from "./SearchResult.js";
 
-test("Config.new has every field present and undefined", () => {
+test("Config.new has every field zero-valued, unlike Config.defaults", () => {
   const c = Config.new();
   assert.deepEqual(Object.keys(c).sort(), [
     "breadthFirst",
@@ -20,7 +22,11 @@ test("Config.new has every field present and undefined", () => {
     "maxSummaryWords",
     "searchTopK",
   ]);
-  assert.equal(c.searchTopK, undefined);
+  assert.equal(c.searchTopK, 0);
+  assert.equal(c.maxSummaryWords, 0);
+  assert.equal(c.enrich, false);
+  assert.equal(c.decompose, false);
+  assert.equal(Config.defaults().searchTopK, 20);
 });
 
 test("Config.parse applies defaults", () => {
@@ -128,7 +134,7 @@ test("Finding.parse parses nested results and reports the index on error", () =>
     recommendedQueries: ["a", "b"],
   };
   const f = Finding.parse(good);
-  assert.equal(f.results?.[0]?.url, "https://x");
+  assert.equal(f.results[0]?.url, "https://x");
   assert.throws(
     () => Finding.parse({...good, results: [{title: "t"}]}),
     /results\[0\]/,
@@ -223,7 +229,7 @@ test("PendingDecomposition.parse checks item and subQueries", () => {
     splitFrom: "",
   };
   const p = PendingDecomposition.parse({item, subQueries: ["x", "y"]});
-  assert.equal(p.item?.query, "a");
+  assert.equal(p.item.query, "a");
   assert.deepEqual(p.subQueries, ["x", "y"]);
   assert.throws(
     () => PendingDecomposition.parse({item, subQueries: [1]}),
@@ -232,5 +238,56 @@ test("PendingDecomposition.parse checks item and subQueries", () => {
   assert.throws(
     () => PendingDecomposition.parse({item: {query: "a"}, subQueries: []}),
     /QueueItem.parse/,
+  );
+});
+
+test("SearchResult.new, Finding.new and QueueItem.new are zero-valued", () => {
+  assert.deepEqual({...SearchResult.new()}, {title: "", url: "", snippets: []});
+  assert.deepEqual(
+    {...Finding.new()},
+    {
+      query: "",
+      parentQuery: "",
+      rootQuery: "",
+      summary: "",
+      background: "",
+      results: [],
+      recommendedQueries: [],
+    },
+  );
+  assert.deepEqual(
+    {...QueueItem.new()},
+    {
+      query: "",
+      parentQuery: "",
+      parentSummary: "",
+      rootQuery: "",
+      decomposed: false,
+      splitFrom: "",
+    },
+  );
+});
+
+test("Decomposition.new is zero-valued", () => {
+  assert.deepEqual({...Decomposition.new()}, {atomic: false, subQueries: []});
+});
+
+test("PendingReview and PendingDecomposition: isPending follows the item", () => {
+  const review = PendingReview.new();
+  const split = PendingDecomposition.new();
+  assert.equal(review.isPending(), false);
+  assert.equal(split.isPending(), false);
+  assert.deepEqual(split.subQueries, []);
+  const item = {
+    query: "a",
+    parentQuery: "",
+    parentSummary: "",
+    rootQuery: "a",
+    decomposed: false,
+    splitFrom: "",
+  };
+  assert.equal(
+    PendingDecomposition.parse({item, subQueries: []}).isPending(),
+    true,
   );
 });
