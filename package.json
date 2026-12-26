@@ -6,8 +6,9 @@
     "researcher": "./dist/index.js"
   },
   "scripts": {
-    "test": "node ./script/build.js && node --test \"dist/**/*.test.js\"",
+    "test": "node ./script/build.js && node ./script/chkassrt.js && node --test \"dist/**/*.test.js\"",
     "build": "node ./script/build.js",
+    "lint:assert": "node ./script/chkassrt.js",
     "format": "node ./script/format.js",
     "start:debug": "pnpm run build && node --inspect-brk=0.0.0.0:9292 ./dist/index.js",
     "start": "pnpm run build && node ./dist/index.js"

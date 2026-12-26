@@ -4,7 +4,7 @@ import {Decomposition} from "../struct/Decomposition.js";
 import {Finding} from "../struct/Finding.js";
 import type {QueueItem} from "../struct/QueueItem.js";
 import type {SearchResult} from "../struct/SearchResult.js";
-import {isStringArray} from "./parse.js";
+import {isNonEmptyString, isRecord, isStringArray} from "./parse.js";
 import {parseWith} from "./zodParse.js";
 
 export type SummaryPromptInput = {
@@ -73,19 +73,11 @@ export function parseSummaryResponse(
   const raw: unknown = attemptSync(at("Parse JSON"), () =>
     JSON.parse(stripFence(text)),
   );
-  assert(
-    at("Check response"),
-    typeof raw === "object" && raw !== null && !Array.isArray(raw),
-    "Not an object",
-  );
+  assert(at("Check response"), isRecord(raw), "Not an object");
   const {summary, background, recommendedQueries} = Object.fromEntries(
     Object.entries(raw),
   );
-  assert(
-    at("Check summary"),
-    typeof summary === "string" && summary.trim() !== "",
-    "Invalid summary",
-  );
+  assert(at("Check summary"), isNonEmptyString(summary), "Invalid summary");
   assert(
     at("Check recommendedQueries"),
     isStringArray(recommendedQueries),
@@ -93,7 +85,7 @@ export function parseSummaryResponse(
   );
   assert(
     at("Check background"),
-    !enrich || typeof background === "string",
+    isBackgroundValid(enrich, background),
     "Invalid background",
   );
   return {
@@ -103,6 +95,13 @@ export function parseSummaryResponse(
       .map((q) => q.trim())
       .filter((q) => q !== ""),
   };
+}
+
+function isBackgroundValid(enrich: boolean, background: unknown): boolean {
+  if (!enrich) {
+    return true;
+  }
+  return typeof background === "string";
 }
 
 export function toFinding(

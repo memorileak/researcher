@@ -1,5 +1,5 @@
 import {assert, attempt, attemptSync, tracer} from "unhappy";
-import {isNonEmptyString} from "./parse.js";
+import {isNonEmptyString, isObject} from "./parse.js";
 import type {Env} from "../struct/Env.js";
 import {SearchResult} from "../struct/SearchResult.js";
 import type {FetchFn} from "../struct/Shared.js";
@@ -52,17 +52,9 @@ export async function braveSearch(
 
 function parseResults(body: unknown): SearchResult[] {
   const {at} = tracer("parseResults");
-  assert(
-    at("Check body"),
-    typeof body === "object" && body !== null,
-    "Body not an object",
-  );
+  assert(at("Check body"), isObject(body), "Body not an object");
   const grounding: unknown = "grounding" in body ? body.grounding : undefined;
-  assert(
-    at("Check grounding"),
-    typeof grounding === "object" && grounding !== null,
-    "No grounding",
-  );
+  assert(at("Check grounding"), isObject(grounding), "No grounding");
   const generic: unknown =
     "generic" in grounding ? grounding.generic : undefined;
   assert(

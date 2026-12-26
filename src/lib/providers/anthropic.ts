@@ -1,4 +1,5 @@
 import {assert, attempt, tracer} from "unhappy";
+import {isObject} from "../parse.js";
 import {postJson, validReq} from "./http.js";
 import type {Protocol} from "./types.js";
 
@@ -32,11 +33,7 @@ export const anthropic: Protocol = async (req, fetchFn) => {
 
 function extractText(body: unknown): string {
   const {at} = tracer("extractText", {body});
-  assert(
-    at("Check body"),
-    typeof body === "object" && body !== null,
-    "Not an object",
-  );
+  assert(at("Check body"), isObject(body), "Not an object");
   const content: unknown = "content" in body ? body.content : undefined;
   assert(at("Check content"), Array.isArray(content), "No content");
 
@@ -46,7 +43,7 @@ function extractText(body: unknown): string {
 }
 
 function textBlock(block: unknown): string[] {
-  if (typeof block !== "object" || block === null) {
+  if (!isObject(block)) {
     return [];
   }
   if (!("type" in block) || block.type !== "text") {

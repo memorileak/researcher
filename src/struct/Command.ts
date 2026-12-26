@@ -84,12 +84,12 @@ export function parseCommand(argv: unknown): Command {
   note({kind});
   assert(
     at("Check enrich flags"),
-    !(values.enrich === true && values["no-enrich"] === true),
+    isNotBothSet(values.enrich, values["no-enrich"]),
     "--enrich and --no-enrich conflict",
   );
   assert(
     at("Check decompose flags"),
-    !(values.decompose === true && values["no-decompose"] === true),
+    isNotBothSet(values.decompose, values["no-decompose"]),
     "--decompose and --no-decompose conflict",
   );
   const overrides = toOverrides(values);
@@ -106,6 +106,10 @@ export function parseCommand(argv: unknown): Command {
     false,
     "Expected subcommand 'new' or 'resume'",
   );
+}
+
+function isNotBothSet(a: unknown, b: unknown): boolean {
+  return !(a === true && b === true);
 }
 
 function parseNew(

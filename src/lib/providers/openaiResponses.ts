@@ -1,4 +1,5 @@
 import {assert, attempt, tracer} from "unhappy";
+import {isObject} from "../parse.js";
 import {postJson, validReq} from "./http.js";
 import type {Protocol} from "./types.js";
 
@@ -24,11 +25,7 @@ export const openaiResponses: Protocol = async (req, fetchFn) => {
 
 function extractText(body: unknown): string {
   const {at} = tracer("extractText", {body});
-  assert(
-    at("Check body"),
-    typeof body === "object" && body !== null,
-    "Not an object",
-  );
+  assert(at("Check body"), isObject(body), "Not an object");
   const output: unknown = "output" in body ? body.output : undefined;
   assert(at("Check output"), Array.isArray(output), "No output");
 
@@ -38,7 +35,7 @@ function extractText(body: unknown): string {
 }
 
 function messageParts(item: unknown): string[] {
-  if (typeof item !== "object" || item === null) {
+  if (!isObject(item)) {
     return [];
   }
   if (!("type" in item) || item.type !== "message") {

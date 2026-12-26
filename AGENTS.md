@@ -29,7 +29,8 @@ A TypeScript CLI agent that does iterative web research with a human in the loop
 
 ## Commands
 
-- `pnpm build`, `pnpm test` (builds, then `node --test dist/**/*.test.js`).
+- `pnpm build`, `pnpm test` (builds, runs `script/chkassrt.js`, then `node --test dist/**/*.test.js`).
+- `pnpm lint:assert` lists `assert(...)` calls in `src/` with compound (`&&`/`||`) conditions; exits 1 if any. Move such a condition into a named function (shared guards live in `src/lib/parse.ts`).
 - `pnpm install` needs `--store-dir /home/tung/.local/share/pnpm/store --config.package-import-method=copy`.
 - Run: `node dist/index.js new --query "..."` or `node dist/index.js resume <slug>`.
 

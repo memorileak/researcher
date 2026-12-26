@@ -1,4 +1,5 @@
 import {assert, attempt, tracer} from "unhappy";
+import {isNonEmptyArray, isNonEmptyString, isObject} from "../parse.js";
 import {postJson, validReq} from "./http.js";
 import type {Protocol} from "./types.js";
 
@@ -21,35 +22,15 @@ export const openaiChat: Protocol = async (req, fetchFn) => {
 
 function extractContent(body: unknown): string {
   const {at} = tracer("extractContent", {body});
-  assert(
-    at("Check body"),
-    typeof body === "object" && body !== null,
-    "Not an object",
-  );
+  assert(at("Check body"), isObject(body), "Not an object");
   const choices: unknown = "choices" in body ? body.choices : undefined;
-  assert(
-    at("Check choices"),
-    Array.isArray(choices) && choices.length > 0,
-    "No choices",
-  );
+  assert(at("Check choices"), isNonEmptyArray(choices), "No choices");
 
   const first: unknown = choices[0];
-  assert(
-    at("Check choice"),
-    typeof first === "object" && first !== null,
-    "Bad choice",
-  );
+  assert(at("Check choice"), isObject(first), "Bad choice");
   const message: unknown = "message" in first ? first.message : undefined;
-  assert(
-    at("Check message"),
-    typeof message === "object" && message !== null,
-    "No message",
-  );
+  assert(at("Check message"), isObject(message), "No message");
   const content: unknown = "content" in message ? message.content : undefined;
-  assert(
-    at("Check content"),
-    typeof content === "string" && content.trim() !== "",
-    "Empty content",
-  );
+  assert(at("Check content"), isNonEmptyString(content), "Empty content");
   return content;
 }
