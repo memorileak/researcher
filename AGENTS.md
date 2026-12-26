@@ -52,7 +52,7 @@ Fail loudly and early, with enough context to diagnose. Use the utilities from `
 2. **Wrap every fallible call** in `attempt`/`attemptSync` or `tryCatch`/`tryCatchSync`. Never swallow an error silently: either propagate it with a trace, or handle it explicitly (e.g. log it and continue).
 3. **Trace on the way out.** Always throw `errWithTrace(trace, originalError)`. Never throw an error without a trace.
 4. **Build the `diag` object as you go.** Record values into it (with `note`) as they become known.
-5. **`assert` assumptions and invariants** with a trace entry. It throws and narrows types.
+5. **`assert` assumptions and invariants** with a trace entry. It throws and narrows types. Keep the condition simple: see the `assert` condition rule in "Linear, readable code".
 6. **Parse at boundaries once.** Data at a boundary is `unknown` until parsed into a trusted type. Trusted data after parsing can be passed around without re-validation. Boundary examples: CLI args, env vars, files, user inputs, raw database records, external API results, etc.
 7. **No `any`.** Use `unknown` plus parsing.
 
@@ -118,13 +118,18 @@ const rawItems: unknown = await attempt(
 );
 assert(
   at("Validate rawItems"),
-  Array.isArray(rawItems) && rawItems.length > 0,
+  isNonEmptyArray(rawItems),
   "Expected non-empty array of rawItems",
 );
 note({rawItems: rawItems.length});
 return rawItems.map((raw, i) =>
   attemptSync(at(`Parse rawItems[${i}]`), () => Item.parse(raw)),
 );
+
+// A compound condition (&&, ||) is split into a function named by intent.
+function isNonEmptyArray(v: unknown): v is unknown[] {
+  return Array.isArray(v) && v.length > 0;
+}
 ```
 
 Note: `tracer` never mutates a diagnostics object after creating it, so `at` is cheap and entries can share it. The copy happens in `note`. Nested objects are not copied, so do not mutate them after recording them.
@@ -158,6 +163,7 @@ Rules for code that reads top to bottom with minimal branching and nesting, usin
 6. **No raw `try/catch`.** Use `attempt`/`attemptSync` to add trace and propagate. Use `tryCatch`/`tryCatchSync` and check `error` when you must handle failure locally.
 7. **One function, one job**, at one level of abstraction. A function that mixes orchestration and detail, or needs "and" to describe it, gets split.
 8. **Name the intent.** Extract complex conditions into named booleans or functions (`const isExpired = ...`). Avoid more than 3 parameters; pass a typed object instead.
+   - **`assert(...)` conditions:** a trivial atomic condition may be inline (`x !== null`, `n > 0`, `isFoo(x)`). A compound condition (`&&`, `||`) is split into a function (a type guard when it narrows) or a named boolean, named by intent, and `assert` receives that name.
 9. **Step-down order.** Entry/orchestration functions at the top of the file. Helpers go below, in the order they are first called.
 10. **Prefer `function x() {...}` over `const x = () => { ... }`**. This supports the step-down order above, because function declarations are hoisted.
 11. **Prefer data flow over mutation.** Use `map`/`filter` with named functions, or a flat loop, over loops that mutate several outer variables.
@@ -220,6 +226,7 @@ async function shipOrLog(item: Item): Promise<void> {
 - [ ] No raw `try/catch`; use `attempt`/`attemptSync` or `tryCatch`/`tryCatchSync`.
 - [ ] Each function does one thing at one abstraction level.
 - [ ] Complex conditions are named; functions take at most 3 params.
+- [ ] No `assert(...)` has a compound (`&&`, `||`) condition inline; it is split into a function named by intent.
 - [ ] Callers sit above the helpers they call.
 - [ ] No top-level `const x = () => { ... }`; use `function x() { ... }`.
 - [ ] Data flows through `map`/`filter` or a flat loop rather than mutating several outer variables.
