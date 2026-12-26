@@ -1,6 +1,5 @@
-import {assert, attemptSync, Trace} from "unhappy";
-import {asRecord, isNonEmptyString} from "../lib/parse.js";
-
+import {tryCatchSync} from "unhappy";
+import {z} from "zod";
 import {
   type ApiStyle,
   DEFAULT_PROVIDER,
@@ -10,136 +9,100 @@ import {
   PROVIDER_NAMES,
   type ProviderName,
 } from "../lib/providers/registry.js";
+import {nonBlank} from "../lib/zodCommon.js";
 
-export class Env {
-  braveApiKey: string;
-  llmApiKey: string;
-  llmBaseUrl: string;
-  llmModel: string;
-  llmContextTokens: number;
-  llmProvider: ProviderName;
-  llmApiStyle: ApiStyle;
-  /** 0 means unset: the provider default applies. */
-  llmMaxOutputTokens: number;
-  llmExtraHeaders: Record<string, string>;
-
-  constructor() {
-    this.braveApiKey = "";
-    this.llmApiKey = "";
-    this.llmBaseUrl = "";
-    this.llmModel = "";
-    this.llmContextTokens = 0;
-    this.llmProvider = DEFAULT_PROVIDER;
-    this.llmApiStyle = PRESETS[DEFAULT_PROVIDER].defaultStyle;
-    this.llmMaxOutputTokens = 0;
-    this.llmExtraHeaders = {};
-  }
-
-  static new(): Env {
-    return new Env();
-  }
-
-  static parse(raw: unknown): Env {
-    const fmsg = (...m: (string | Trace)[]) => `[Env.parse] ${m.join("; ")}`;
-    const trc = Trace.new();
-    const rec = asRecord(raw, fmsg, trc);
-
-    const braveApiKey = rec["BRAVE_API_KEY"];
-    const llmApiKey = rec["LLM_API_KEY"];
-    const llmModel = rec["LLM_MODEL"];
-    const baseUrl = rec["LLM_BASE_URL"];
-    const contextRaw = rec["LLM_CONTEXT_TOKENS"];
-
-    assert(isNonEmptyString(braveApiKey), fmsg("Missing BRAVE_API_KEY"));
-    assert(isNonEmptyString(llmApiKey), fmsg("Missing LLM_API_KEY"));
-    assert(isNonEmptyString(llmModel), fmsg("Missing LLM_MODEL"));
-    assert(isNonEmptyString(contextRaw), fmsg("Missing LLM_CONTEXT_TOKENS"));
-    const contextTokens = Number(contextRaw);
-    assert(
-      Number.isInteger(contextTokens) && contextTokens > 0,
-      fmsg("LLM_CONTEXT_TOKENS must be a positive integer", trc),
-    );
-
-    const provider = parseProvider(rec["LLM_PROVIDER"]);
-    const style = parseStyle(rec["LLM_API_STYLE"], provider);
-    const maxOut = parseMaxOutput(rec["LLM_MAX_OUTPUT_TOKENS"]);
-    const extra = parseExtraHeaders(rec["LLM_EXTRA_HEADERS"]);
-
-    const o = Env.new();
-    o.braveApiKey = braveApiKey;
-    o.llmApiKey = llmApiKey;
-    o.llmModel = llmModel;
-    o.llmBaseUrl = isNonEmptyString(baseUrl)
-      ? baseUrl.replace(/\/+$/, "")
-      : PRESETS[provider].baseUrl;
-    o.llmContextTokens = contextTokens;
-    o.llmProvider = provider;
-    o.llmApiStyle = style;
-    o.llmMaxOutputTokens = maxOut;
-    o.llmExtraHeaders = extra;
-    return o;
-  }
+function required(name: string) {
+  return z
+    .string({error: `Missing ${name}`})
+    .refine((s) => s.trim() !== "", `Missing ${name}`);
 }
 
-function fmsg(...m: (string | Trace)[]): string {
-  return `[Env.parse] ${m.join("; ")}`;
+function blankToUndefined(v: unknown): unknown {
+  return v === "" ? undefined : v;
 }
 
-function parseProvider(raw: unknown): ProviderName {
-  if (raw === undefined || raw === "") {
-    return DEFAULT_PROVIDER;
-  }
-  assert(
-    isProviderName(raw),
-    fmsg(`Invalid LLM_PROVIDER; valid: ${PROVIDER_NAMES.join(", ")}`),
-  );
-  return raw;
+function optional<T extends z.ZodType>(schema: T) {
+  return z.preprocess(blankToUndefined, schema.optional());
 }
 
-function parseStyle(raw: unknown, provider: ProviderName): ApiStyle {
+function positiveInt(name: string) {
+  const message = `${name} must be a positive integer`;
+  return z
+    .string()
+    .transform(Number)
+    .pipe(z.number({error: message}).int(message).positive(message));
+}
+
+function jsonValue(name: string) {
+  return z.string().transform((text, ctx): unknown => {
+    const rs = tryCatchSync(() => JSON.parse(text));
+    if (rs.error === null) {
+      return rs.data;
+    }
+    ctx.issues.push({
+      code: "custom",
+      message: `${name} is not valid JSON`,
+      input: text,
+    });
+    return z.NEVER;
+  });
+}
+
+const EnvVars = z.object({
+  BRAVE_API_KEY: required("BRAVE_API_KEY"),
+  LLM_API_KEY: required("LLM_API_KEY"),
+  LLM_MODEL: required("LLM_MODEL"),
+  LLM_CONTEXT_TOKENS: required("LLM_CONTEXT_TOKENS").pipe(
+    positiveInt("LLM_CONTEXT_TOKENS"),
+  ),
+  LLM_BASE_URL: optional(nonBlank),
+  LLM_PROVIDER: z.preprocess(
+    blankToUndefined,
+    z
+      .custom<ProviderName>(
+        isProviderName,
+        `Invalid LLM_PROVIDER; valid: ${PROVIDER_NAMES.join(", ")}`,
+      )
+      .default(DEFAULT_PROVIDER),
+  ),
+  LLM_API_STYLE: optional(
+    z.custom<ApiStyle>(
+      isApiStyle,
+      "Invalid LLM_API_STYLE; valid: chat, responses",
+    ),
+  ),
+  LLM_MAX_OUTPUT_TOKENS: optional(positiveInt("LLM_MAX_OUTPUT_TOKENS")),
+  LLM_EXTRA_HEADERS: optional(
+    jsonValue("LLM_EXTRA_HEADERS").pipe(z.record(z.string(), z.string())),
+  ),
+});
+
+export const Env = EnvVars.transform(toEnv);
+export type Env = z.output<typeof Env>;
+
+function toEnv(vars: z.output<typeof EnvVars>, ctx: z.RefinementCtx) {
+  const provider = vars.LLM_PROVIDER;
   const preset = PRESETS[provider];
-  if (raw === undefined || raw === "") {
-    return preset.defaultStyle;
-  }
-  assert(
-    isApiStyle(raw),
-    fmsg("Invalid LLM_API_STYLE; valid: chat, responses"),
-  );
+  const style = vars.LLM_API_STYLE ?? preset.defaultStyle;
   const supported: string[] = preset.styles;
-  assert(
-    supported.includes(raw),
-    fmsg(`LLM_API_STYLE ${raw} is not supported by provider ${provider}`),
-  );
-  return raw;
-}
-
-function parseMaxOutput(raw: unknown): number {
-  if (raw === undefined || raw === "") {
-    return 0;
+  if (!supported.includes(style)) {
+    ctx.issues.push({
+      code: "custom",
+      message: `LLM_API_STYLE ${style} is not supported by provider ${provider}`,
+      path: ["LLM_API_STYLE"],
+      input: style,
+    });
+    return z.NEVER;
   }
-  const n = Number(raw);
-  assert(
-    Number.isInteger(n) && n > 0,
-    fmsg("LLM_MAX_OUTPUT_TOKENS must be a positive integer"),
-  );
-  return n;
-}
-
-function parseExtraHeaders(raw: unknown): Record<string, string> {
-  if (raw === undefined || raw === "") {
-    return {};
-  }
-  assert(typeof raw === "string", fmsg("LLM_EXTRA_HEADERS must be a string"));
-  const parsed = attemptSync<unknown>(
-    fmsg("LLM_EXTRA_HEADERS is not valid JSON"),
-    () => JSON.parse(raw),
-  );
-  const trc = Trace.new();
-  const rec = asRecord(parsed, fmsg, trc);
-  const entries = Object.entries(rec);
-  assert(
-    entries.every(([, v]) => typeof v === "string"),
-    fmsg("LLM_EXTRA_HEADERS values must be strings"),
-  );
-  return Object.fromEntries(entries.map(([k, v]) => [k, String(v)]));
+  return {
+    braveApiKey: vars.BRAVE_API_KEY,
+    llmApiKey: vars.LLM_API_KEY,
+    llmBaseUrl: vars.LLM_BASE_URL?.replace(/\/+$/, "") ?? preset.baseUrl,
+    llmModel: vars.LLM_MODEL,
+    llmContextTokens: vars.LLM_CONTEXT_TOKENS,
+    llmProvider: provider,
+    llmApiStyle: style,
+    llmMaxOutputTokens: vars.LLM_MAX_OUTPUT_TOKENS ?? 0,
+    llmExtraHeaders: vars.LLM_EXTRA_HEADERS ?? {},
+  };
 }

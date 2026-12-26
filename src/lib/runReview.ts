@@ -1,5 +1,5 @@
 import {readFile} from "node:fs/promises";
-import {attempt, Trace} from "unhappy";
+import {attempt, tracer} from "unhappy";
 import type {AskFn} from "../struct/Shared.js";
 import {parseReviewFile, waitForReview, type ReviewCommand} from "./review.js";
 import {writeFileAtomic} from "./store.js";
@@ -14,20 +14,18 @@ export type ReviewRun = {
 };
 
 export async function runReview(run: ReviewRun): Promise<Reviewed> {
-  const fmsg = (...m: (string | Trace)[]) => `[runReview] ${m.join("; ")}`;
-  const trc = Trace.new();
-  trc.push("file", run.file);
+  const {at} = tracer("runReview", {file: run.file});
 
-  await attempt(fmsg("Write review file", trc), () =>
+  await attempt(at("Write review file"), () =>
     writeFileAtomic(run.file, run.text),
   );
-  const command = await attempt(fmsg("Wait for user", trc), () =>
+  const command = await attempt(at("Wait for user"), () =>
     waitForReview(run.ask, run.message),
   );
   if (command !== "done") {
     return {command, nextQueries: []};
   }
-  const edited = await attempt(fmsg("Read review file", trc), () =>
+  const edited = await attempt(at("Read review file"), () =>
     readFile(run.file, "utf8"),
   );
   return {command, nextQueries: parseReviewFile(edited)};

@@ -1,10 +1,10 @@
-import {assert, attempt, Trace} from "unhappy";
+import {assert, attempt, tracer} from "unhappy";
 import {postJson, validReq} from "./http.js";
 import type {Protocol} from "./types.js";
 
 export const openaiChat: Protocol = async (req, fetchFn) => {
-  const fmsg = (...m: (string | Trace)[]) => `[openaiChat] ${m.join("; ")}`;
-  const r = validReq(req, fmsg);
+  const {at} = tracer("openaiChat", {model: req.model, baseUrl: req.baseUrl});
+  const r = validReq(req, at);
   const body: Record<string, unknown> = {model: r.model, messages: r.messages};
   if (r.maxOutputTokens > 0) {
     body["max_tokens"] = r.maxOutputTokens;
@@ -16,28 +16,40 @@ export const openaiChat: Protocol = async (req, fetchFn) => {
     body,
     fetchFn,
   );
-  return attempt(fmsg("Extract content"), async () => extractContent(reply));
+  return attempt(at("Extract content"), async () => extractContent(reply));
 };
 
 function extractContent(body: unknown): string {
-  const fmsg = (...m: (string | Trace)[]) => `[extractContent] ${m.join("; ")}`;
-  const trc = Trace.new();
-  trc.push("body", body);
-  assert(typeof body === "object" && body !== null, fmsg("Not an object", trc));
+  const {at} = tracer("extractContent", {body});
+  assert(
+    at("Check body"),
+    typeof body === "object" && body !== null,
+    "Not an object",
+  );
   const choices: unknown = "choices" in body ? body.choices : undefined;
-  assert(Array.isArray(choices) && choices.length > 0, fmsg("No choices", trc));
+  assert(
+    at("Check choices"),
+    Array.isArray(choices) && choices.length > 0,
+    "No choices",
+  );
 
   const first: unknown = choices[0];
-  assert(typeof first === "object" && first !== null, fmsg("Bad choice", trc));
+  assert(
+    at("Check choice"),
+    typeof first === "object" && first !== null,
+    "Bad choice",
+  );
   const message: unknown = "message" in first ? first.message : undefined;
   assert(
+    at("Check message"),
     typeof message === "object" && message !== null,
-    fmsg("No message", trc),
+    "No message",
   );
   const content: unknown = "content" in message ? message.content : undefined;
   assert(
+    at("Check content"),
     typeof content === "string" && content.trim() !== "",
-    fmsg("Empty content", trc),
+    "Empty content",
   );
   return content;
 }

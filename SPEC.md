@@ -43,7 +43,7 @@ The loop ends only when the queue is empty, checked in `EnqueueNode` after enque
 
 Every picked item is decomposed unless `config.decompose` is off or the item has `decomposed: true`. See spec/archived/SPEC-decompose.md.
 
-- **LLM reply**, JSON only: `{"atomic": boolean, "subQueries": string[]}`. The prompt gets the query, `rootQuery` when different, and `maxSubQueries`; it asks for self-contained sub-queries that repeat the shared context, and not to answer. `Decomposition.parse` fails on `atomic: true` with a non-empty list, `atomic: false` with an empty list, blank entries, missing fields or non-JSON. `atomic: false` with exactly one sub-query becomes atomic. `maxSubQueries` is enforced by the prompt only.
+- **LLM reply**, JSON only: `{"atomic": boolean, "subQueries": string[]}`. The prompt gets the query, `rootQuery` when different, and `maxSubQueries`; it asks for self-contained sub-queries that repeat the shared context, and not to answer. `Decomposition` parsing fails on `atomic: true` with a non-empty list, `atomic: false` with an empty list, blank entries, missing fields or non-JSON. `atomic: false` with exactly one sub-query becomes atomic. `maxSubQueries` is enforced by the prompt only.
 - A compound item is never searched and makes no `Finding`; its sub-queries replace it.
 - **Sub-queries** get the compound item's `rootQuery`, `decomposed: true`, `splitFrom` = the compound query, and its `parentQuery`/`parentSummary` unchanged (the compound query is never a parent). Placement follows `breadthFirst`: depth-first `[B]` + `[s1, s2]` gives `[s1, s2, B]`. They join the explored set. Their follow-ups get `decomposed: false` and are decomposed when picked.
 - **Review commands:** `done` uses the file (an empty list adds nothing), `stop` adds nothing and drops the compound query, `end` drops the queue and goes to the report. Case-insensitive; anything else re-prompts. The review file has `# Compound query:`, `# Original question:` (only when different) and the proposed sub-queries as comments, then the editable lines.
@@ -54,66 +54,54 @@ Every picked item is decomposed unless `config.decompose` is off or the item has
 
 ### Shared data structure (`src/struct/`)
 
-Every structure is a class with public fields, `static new()` (every field set to its type's zero value in the constructor: `""`, `0`, `false`, `[]`, `{}`, `new Set()`, nested `Child.new()`; never `undefined`) and `static parse(raw: unknown)`, per AGENTS.md. Absence is expressed by a zero value, not `undefined`: `pendingReview` and `pendingDecomposition` are always present and `isPending()` is true when `item.query !== ""`; `llmMaxOutputTokens` and `ChatRequest.maxOutputTokens` are `0` when unset; `Shared.reviewCommand` is `""` until a review ran. `Shared.fetchFn` and `Shared.ask` are the only `| undefined` fields (functions, not data). A zero value must never reach use: code at the point of use asserts it is non-empty (`> 0`, `!== ""`).
+Parsed data structures are Zod schemas (Zod v4) with the same name as their inferred type: `export const X = z.object({...}); export type X = z.infer<typeof X>`. `X.parse(raw)` is the only way to build one from untrusted data and there is no `new()` or zero value for them. Boundary code calls `parseWith(at("Parse X"), X, raw)` (`src/lib/zodParse.ts`), which throws a traced error with a readable message (`z.prettifyError`: one line per failing path). Absence is `null`, not a zero value: `pendingReview` and `pendingDecomposition` are `X | null` (a missing field in an old `state.json` also parses as `null`), and `Shared.state`, `Shared.env` and `Shared.current` are `| null` until set (`needState`, `needEnv`, `needCurrent` in `lib/shared.ts` assert them at the point of use). `llmMaxOutputTokens` and `ChatRequest.maxOutputTokens` are `0` when unset.
+
+Runtime objects that are never parsed stay classes with public fields and `static new()` (zero-valued: `""`, `0`, `[]`, `{}`; never `undefined`): `Shared` and `ChatRequest`. `Shared.fetchFn` and `Shared.ask` are the only `| undefined` fields (functions, not data). A zero value must never reach use: code at the point of use asserts it is non-empty (`> 0`, `!== ""`).
+
+`Config` defaults and ranges live in its schema (`Config.parse({})` is the defaults). `Env` is a schema over the raw environment record (keys such as `BRAVE_API_KEY`) that transforms to camelCase fields. `Command` is the schema of the parsed command line; `parseCommand(argv)` in `Command.ts` does the `node:util` `parseArgs` work and cross-flag checks.
 
 ```ts
-class Config {
-  breadthFirst;
-  searchTopK;
-  maxSummaryWords;
-  maxRecommendedQueries;
-  maxFinalReportWords;
-  maxBackgroundWords;
-  enrich;
+// Schemas (z.infer types); fields listed, validation notes inline
+Config {
+  breadthFirst; searchTopK; maxContextTokens; maxSummaryWords; maxRecommendedQueries;
+  maxFinalReportWords; maxBackgroundWords; enrich;
   decompose; // default true
   maxSubQueries; // default 10
 }
-class QueueItem {
-  query: string;
+QueueItem {
+  query: string; // non-blank
   parentQuery: string;
   parentSummary: string;
-  rootQuery: string; // original command-line query served
+  rootQuery: string; // non-blank; original command-line query served
   decomposed: boolean; // true for sub-queries: never split again
   splitFrom: string; // compound query it was split from, else ""
 }
-class SearchResult {
-  title: string;
-  url: string;
-  snippets: string[];
-}
-class Finding {
-  query;
-  parentQuery;
-  rootQuery;
-  summary;
-  background;
+SearchResult { title: string; url: string /* non-blank */; snippets: string[] }
+Finding {
+  query; parentQuery; rootQuery; summary; background;
   results: SearchResult[];
   recommendedQueries: string[];
 }
-class PendingReview {
-  item: QueueItem;
-  finding: Finding;
-} // set after summarize, cleared after enqueue
-class PendingDecomposition {
-  item: QueueItem;
-  subQueries: string[];
-} // set after a split, cleared after EnqueueSubQueriesNode
-class ResearchState {
-  // serialized to state.json (version: 5)
-  version: number; // 0 until parsed; parse asserts 5
+PendingReview { item: QueueItem; finding: Finding } // set after summarize, cleared (null) after enqueue
+PendingDecomposition { item: QueueItem; subQueries: string[] } // set after a split, cleared (null) after EnqueueSubQueriesNode
+Decomposition { atomic: boolean; subQueries: string[] } // LLM reply; one sub-query becomes atomic
+ResearchState {
+  // serialized to state.json as is (version: 5); key order is the order below
+  version: 5; // parse rejects anything else
   slug: string;
-  config: Config;
+  config: Config; // config.breadthFirst must be present
   queue: QueueItem[];
-  explored: string[]; // explored kept as array in JSON, Set in memory
+  explored: string[]; // array in JSON and in memory; markExplored adds each query once
   findings: Finding[];
-  pendingReview: PendingReview; // isPending() false => null in JSON
-  pendingDecomposition: PendingDecomposition; // null in JSON; never pending together with pendingReview
+  pendingReview: PendingReview | null;
+  pendingDecomposition: PendingDecomposition | null; // never set together with pendingReview
   status: "running" | "reporting" | "done";
 }
+// Runtime class
 class Shared {
-  state: ResearchState;
-  env: Env;
-  current: QueueItem;
+  state: ResearchState | null;
+  env: Env | null;
+  current: QueueItem | null;
   results: SearchResult[];
   nextQueries: string[];
 }
@@ -184,7 +172,7 @@ The summary is cut to 100 words (` …` appended) and every line is a `#` commen
 
 - TypeScript (`typescript` ^7), Node.js ESM (`"type": "module"`, `module: nodenext`), pnpm.
 - PocketFlow TS: the vendored `src/lib/pocketflow.ts`.
-- `unhappy` for all error handling.
+- `unhappy` (v2) for all error handling and `zod` (v4) for parsing and the data structures.
 - Brave Search API (`GET https://api.search.brave.com/res/v1/llm/context?q=&maximum_number_of_urls=&maximum_number_of_tokens=`, header `X-Subscription-Token`) via native `fetch`.
 - LLM: OpenAI-compatible `POST {baseUrl}/chat/completions` via native `fetch`.
 - User input: `node:readline/promises`.
@@ -216,7 +204,7 @@ src/node/             → one file per node (InitNode, PickQueryNode, SearchNode
                         DecomposeNode, ReviewSubQueriesNode, EnqueueSubQueriesNode, ReviewQueriesNode, EnqueueNode, ReportNode) + *.test.ts
 src/lib/              → pocketflow.ts (vendored, do not edit), brave.ts, llm.ts, tokens.ts, mapReduce.ts, store.ts
                         (state/review/report file I/O), prompt.ts (prompt builders), cli.ts (arg parsing, readline)
-src/struct/           → classes above, each with new()/parse() + *.test.ts
+src/struct/           → Zod schemas above (Shared is a class) + *.test.ts
 data/<slug>/          → state.json, next-queries.conf, report.md   (gitignored, runtime output)
 script/build.js       → build script
 SPEC.md               → this file
@@ -229,38 +217,37 @@ Follows AGENTS.md (defensive programming with `unhappy`, linear code) and `.pret
 ```ts
 export class EnqueueNode extends Node<Shared> {
   async post(shared: Shared): Promise<string> {
-    const fmsg = (...m: (string | Trace)[]) =>
-      `[EnqueueNode.post] ${m.join("; ")}`;
-    const trc = Trace.new();
-    const review = shared.state.pendingReview;
-    assert(review.isPending(), fmsg("No pending review", trc));
-    trc.push("parent", review.item.query);
+    const {at, note} = tracer("EnqueueNode.post");
+    const state = needState(shared);
+    const pending = state.pendingReview;
+    assert(at("Check pending"), pending !== null, "No pending review");
+    note({parent: pending.item.query});
 
-    for (const query of shared.nextQueries) {
-      shared.state.queue.push(toQueueItem(query, review));
-      shared.state.explored.add(query);
-    }
-    shared.state.pendingReview = PendingReview.new();
-    await attempt(fmsg("Save state", trc), () => saveState(shared.state));
+    state.queue.push(...shared.nextQueries.map((q) => toQueueItem(q, pending)));
+    markExplored(state, shared.nextQueries);
+    state.pendingReview = null;
+    await attempt(at("Save state"), () =>
+      saveState(needBaseDir(shared), state),
+    );
 
-    return shared.nextQueries.length > 0 ? "continue" : "finish";
+    return state.queue.length > 0 ? "continue" : "finish";
   }
 }
 ```
 
-Conventions: files `camelCase.ts` (nodes and classes `PascalCase.ts`), classes `PascalCase`, named exports only, no `any`, no `as`, no raw `try/catch`, JSON and API responses are `unknown` until parsed by a class's `parse`, and helpers sit below their callers.
+Conventions: files `camelCase.ts` (nodes and classes `PascalCase.ts`), schemas and classes `PascalCase`, named exports only, no `any`, no `as`, no raw `try/catch`, JSON and API responses are `unknown` until parsed by a schema, and helpers sit below their callers.
 
 ## Testing Strategy
 
 - Runner: `node:test` and `node:assert`, with tests compiled by tsc and run from `dist/`. Test files live beside the source as `*.test.ts`.
-- **Unit (required):** `struct/*` parse (valid, invalid, missing fields); review-file parsing (comments, blanks, empty); slug generation; word and token estimation; batching and the map-reduce loop (single call when it fits, batching when it does not, fail on no shrink, fail on oversized finding); Sources section rendering; prompt builders (first-query vs. with-parent variants, explored list included); LLM JSON response parsing; `EnqueueNode` (duplicates re-explored, `finish` on empty).
+- **Unit (required):** `struct/*` schemas (valid, invalid, missing fields, failing path); review-file parsing (comments, blanks, empty); slug generation; word and token estimation; batching and the map-reduce loop (single call when it fits, batching when it does not, fail on no shrink, fail on oversized finding); Sources section rendering; prompt builders (first-query vs. with-parent variants, explored list included); LLM JSON response parsing; `EnqueueNode` (duplicates re-explored, `finish` on empty).
 - **Integration (required):** the whole flow with `fetch` replaced by a stub and the review step fed by a scripted reader. Cover a 2-iteration run to a report, an empty list that keeps exploring queued queries, resume from a `state.json` fixture with and without `pendingReview`, resume of a `done` research (prints path, makes no API calls), and a report run with a tiny `LLM_CONTEXT_TOKENS` that forces map-reduce.
 - **Not tested automatically:** live Brave and LLM calls (manual smoke test with real keys).
 - No coverage threshold in V1. Every node's branch behavior and every `parse` must have at least one test.
 
 ## Boundaries
 
-- **Always:** parse all external data (CLI, env, files, HTTP) into struct classes before use; save state after each step marked "Save state"; use `unhappy` with trace context; run `pnpm build` and `pnpm test` before committing; write state atomically (temp file, then rename); keep API keys out of logs and state.
+- **Always:** parse all external data (CLI, env, files, HTTP) into Zod structs before use; save state after each step marked "Save state"; use `unhappy` with trace context (`tracer`, `at`, `note`); run `pnpm build` and `pnpm test` before committing; write state atomically (temp file, then rename); keep API keys out of logs and state.
 - **Ask first:** adding any dependency; changing the state JSON schema after V1 ships (bump `version`); changing the flow topology; editing `tsconfig.json` or `script/build.js`.
 - **Never:** edit `src/lib/pocketflow.ts`; commit secrets or `data/`; use `any`/`as`/`.then()`/raw `try/catch`; swallow errors; dedupe user-provided queries; delete or skip failing tests without approval.
 

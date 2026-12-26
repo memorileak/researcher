@@ -1,4 +1,4 @@
-import {assert, attempt, Trace} from "unhappy";
+import {assert, attempt, tracer} from "unhappy";
 import {isNonEmptyString} from "./parse.js";
 import type {Env} from "../struct/Env.js";
 import type {FetchFn} from "../struct/Shared.js";
@@ -17,18 +17,16 @@ export async function chat(
   messages: ChatMessage[],
   fetchFn: FetchFn,
 ): Promise<string> {
-  const fmsg = (...m: (string | Trace)[]) => `[chat] ${m.join("; ")}`;
-  const trc = Trace.new();
-  assert(isNonEmptyString(env.llmApiKey), fmsg("No LLM API key", trc));
-  assert(isNonEmptyString(env.llmBaseUrl), fmsg("No LLM base url", trc));
-  assert(isNonEmptyString(env.llmModel), fmsg("No LLM model", trc));
   const {llmApiKey, llmBaseUrl, llmModel, llmProvider, llmApiStyle} = env;
-  trc.pushEntries({
+  const {at} = tracer("chat", {
     provider: llmProvider,
     style: llmApiStyle,
     baseUrl: llmBaseUrl,
     model: llmModel,
   });
+  assert(at("Check API key"), isNonEmptyString(llmApiKey), "No LLM API key");
+  assert(at("Check base url"), isNonEmptyString(llmBaseUrl), "No LLM base url");
+  assert(at("Check model"), isNonEmptyString(llmModel), "No LLM model");
 
   const req = ChatRequest.new();
   req.messages = messages;
@@ -41,7 +39,7 @@ export async function chat(
   );
 
   const protocol = pickProtocol(llmProvider, llmApiStyle);
-  return attempt(fmsg("Call provider", trc), () => protocol(req, fetchFn));
+  return attempt(at("Call provider"), () => protocol(req, fetchFn));
 }
 
 export function mergeHeaders(

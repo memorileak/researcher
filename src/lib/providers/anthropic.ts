@@ -1,12 +1,12 @@
-import {assert, attempt, Trace} from "unhappy";
+import {assert, attempt, tracer} from "unhappy";
 import {postJson, validReq} from "./http.js";
 import type {Protocol} from "./types.js";
 
 export const DEFAULT_MAX_TOKENS = 16384;
 
 export const anthropic: Protocol = async (req, fetchFn) => {
-  const fmsg = (...m: (string | Trace)[]) => `[anthropic] ${m.join("; ")}`;
-  const r = validReq(req, fmsg);
+  const {at} = tracer("anthropic", {model: req.model, baseUrl: req.baseUrl});
+  const r = validReq(req, at);
   const system = r.messages
     .filter((m) => m.role === "system")
     .map((m) => m.content)
@@ -27,19 +27,21 @@ export const anthropic: Protocol = async (req, fetchFn) => {
     body,
     fetchFn,
   );
-  return attempt(fmsg("Extract content"), async () => extractText(reply));
+  return attempt(at("Extract content"), async () => extractText(reply));
 };
 
 function extractText(body: unknown): string {
-  const fmsg = (...m: (string | Trace)[]) => `[extractText] ${m.join("; ")}`;
-  const trc = Trace.new();
-  trc.push("body", body);
-  assert(typeof body === "object" && body !== null, fmsg("Not an object", trc));
+  const {at} = tracer("extractText", {body});
+  assert(
+    at("Check body"),
+    typeof body === "object" && body !== null,
+    "Not an object",
+  );
   const content: unknown = "content" in body ? body.content : undefined;
-  assert(Array.isArray(content), fmsg("No content", trc));
+  assert(at("Check content"), Array.isArray(content), "No content");
 
   const text = content.flatMap(textBlock).join("");
-  assert(text.trim() !== "", fmsg("Empty content", trc));
+  assert(at("Check text"), text.trim() !== "", "Empty content");
   return text;
 }
 

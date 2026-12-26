@@ -1,11 +1,28 @@
 import {mkdtemp, rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import path from "node:path";
+import {errmsg} from "unhappy";
+import {z} from "zod";
 import {Config} from "../struct/Config.js";
 import {Env} from "../struct/Env.js";
-import {ResearchState} from "../struct/ResearchState.js";
+import {
+  startState as startStateWith,
+  type ResearchState,
+} from "../struct/ResearchState.js";
 import {Shared} from "../struct/Shared.js";
 import type {AskFn, FetchFn} from "../struct/Shared.js";
+
+/** Validator for assert.throws: a ZodError with an issue at the given path. */
+export function zodIssueAt(path: string): (err: unknown) => boolean {
+  return (err) =>
+    err instanceof z.ZodError &&
+    err.issues.some((i) => i.path.join(".") === path);
+}
+
+/** Validator for assert.rejects: matches against the message and its traces. */
+export function errmsgMatches(re: RegExp): (err: unknown) => boolean {
+  return (err) => re.test(errmsg(err));
+}
 
 export async function withTmp(fn: (dir: string) => Promise<void>) {
   const dir = await mkdtemp(path.join(tmpdir(), "researcher-"));
@@ -121,6 +138,10 @@ export function makeShared(
   return shared;
 }
 
-export function startState(slug: string, queries: string[]): ResearchState {
-  return ResearchState.start(slug, queries, Config.defaults());
+export function startState(
+  slug: string,
+  queries: string[],
+  config: Config = Config.parse({}),
+): ResearchState {
+  return startStateWith(slug, queries, config);
 }

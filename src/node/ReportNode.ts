@@ -1,9 +1,15 @@
-import {assert, attempt, Trace} from "unhappy";
+import {assert, attempt, tracer} from "unhappy";
 import {makeChat} from "../lib/llm.js";
 import {reduceToReport} from "../lib/mapReduce.js";
 import {Node} from "../lib/pocketflow.js";
 import {findingToItem, reportQuestions} from "../lib/prompt.js";
-import {needBaseDir, needFetch, needSlug, needState} from "../lib/shared.js";
+import {
+  needBaseDir,
+  needEnv,
+  needFetch,
+  needSlug,
+  needState,
+} from "../lib/shared.js";
 import {renderSources} from "../lib/sources.js";
 import {reportPath, saveState, writeFileAtomic} from "../lib/store.js";
 import {inputBudget} from "../lib/tokens.js";
@@ -21,14 +27,17 @@ type Prep = {
 
 export class ReportNode extends Node<Shared> {
   async prep(shared: Shared): Promise<Prep> {
-    const fmsg = (...m: (string | Trace)[]) =>
-      `[ReportNode.prep] ${m.join("; ")}`;
+    const {at} = tracer("ReportNode.prep");
     const state = needState(shared);
-    const env = shared.env;
+    const env = needEnv(shared);
     const maxWords = state.config.maxFinalReportWords;
-    assert(env.llmContextTokens > 0, fmsg("No context tokens"));
+    assert(
+      at("Check context tokens"),
+      env.llmContextTokens > 0,
+      "No context tokens",
+    );
     const findings = state.findings;
-    assert(findings.length > 0, fmsg("No findings to report"));
+    assert(at("Check findings"), findings.length > 0, "No findings to report");
 
     return {
       chat: makeChat(env, needFetch(shared)),
@@ -40,12 +49,12 @@ export class ReportNode extends Node<Shared> {
   }
 
   async exec(prep: Prep): Promise<string> {
-    const fmsg = (...m: (string | Trace)[]) =>
-      `[ReportNode.exec] ${m.join("; ")}`;
-    const trc = Trace.new();
-    trc.pushEntries({file: prep.file, findings: prep.findings.length});
+    const {at} = tracer("ReportNode.exec", {
+      file: prep.file,
+      findings: prep.findings.length,
+    });
 
-    const body = await attempt(fmsg("Generate report", trc), () =>
+    const body = await attempt(at("Generate report"), () =>
       reduceToReport({
         questions: reportQuestions(prep.findings),
         items: prep.findings.map(findingToItem),
@@ -55,18 +64,15 @@ export class ReportNode extends Node<Shared> {
       }),
     );
     const report = `${body.trim()}\n\n${renderSources(prep.findings)}\n`;
-    await attempt(fmsg("Write report", trc), () =>
-      writeFileAtomic(prep.file, report),
-    );
+    await attempt(at("Write report"), () => writeFileAtomic(prep.file, report));
     return report;
   }
 
   async post(shared: Shared): Promise<undefined> {
-    const fmsg = (...m: (string | Trace)[]) =>
-      `[ReportNode.post] ${m.join("; ")}`;
+    const {at} = tracer("ReportNode.post");
     const state = needState(shared);
     state.status = "done";
-    await attempt(fmsg("Save state"), () =>
+    await attempt(at("Save state"), () =>
       saveState(needBaseDir(shared), state),
     );
     return undefined;

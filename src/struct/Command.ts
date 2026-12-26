@@ -1,6 +1,10 @@
 import {parseArgs} from "node:util";
-import {assert, attemptSync, Trace} from "unhappy";
+import {assert, attemptSync, tracer} from "unhappy";
+import type {FnTraceAt} from "unhappy";
+import {z} from "zod";
 import {isStringArray} from "../lib/parse.js";
+import {nonBlank} from "../lib/zodCommon.js";
+import {parseWith} from "../lib/zodParse.js";
 
 export const USAGE = `Usage:
   researcher new --query <q> [--query <q> ...] [--slug <slug>] [options]
@@ -53,109 +57,118 @@ const OPTIONS = {
   "breadth-first": {type: "boolean"},
 } as const;
 
-export type Overrides = Record<string, number | boolean>;
+export const Overrides = z.record(
+  z.string(),
+  z.union([z.number(), z.boolean()]),
+);
+export type Overrides = z.infer<typeof Overrides>;
 
-export class Command {
-  kind: "new" | "resume" | "";
-  queries: string[];
-  slug: string;
-  overrides: Overrides;
-
-  constructor() {
-    this.kind = "";
-    this.queries = [];
-    this.slug = "";
-    this.overrides = {};
-  }
-
-  static new(): Command {
-    return new Command();
-  }
-
-  static parse(raw: unknown): Command {
-    const fmsg = (...m: (string | Trace)[]) =>
-      `[Command.parse] ${m.join("; ")}`;
-    const trc = Trace.new();
-    trc.push("argv", raw);
-    assert(isStringArray(raw), fmsg("argv is not a string array", trc));
-
-    const {values, positionals} = attemptSync(fmsg("Parse args", trc), () =>
-      parseArgs({args: raw, options: OPTIONS, allowPositionals: true}),
-    );
-    const [kind, ...rest] = positionals;
-    assert(
-      !(values.enrich === true && values["no-enrich"] === true),
-      fmsg("--enrich and --no-enrich conflict", trc),
-    );
-    assert(
-      !(values.decompose === true && values["no-decompose"] === true),
-      fmsg("--decompose and --no-decompose conflict", trc),
-    );
-    const overrides = toOverrides(values);
-
-    if (kind === "new") {
-      return parseNew(values, rest, overrides, fmsg, trc);
-    }
-    if (kind === "resume") {
-      return parseResume(values, rest, overrides, fmsg, trc);
-    }
-    assert(false, fmsg("Expected subcommand 'new' or 'resume'", trc));
-  }
-}
+export const Command = z.object({
+  kind: z.enum(["new", "resume"]),
+  queries: z.array(nonBlank),
+  slug: z.string(),
+  overrides: Overrides,
+});
+export type Command = z.infer<typeof Command>;
 
 type Values = {query?: string[] | undefined; slug?: string | undefined};
-type Fmsg = (...m: (string | Trace)[]) => string;
+
+export function parseCommand(argv: unknown): Command {
+  const {at, note} = tracer("parseCommand", {argv});
+  assert(at("Check argv"), isStringArray(argv), "argv is not a string array");
+
+  const {values, positionals} = attemptSync(at("Parse args"), () =>
+    parseArgs({args: argv, options: OPTIONS, allowPositionals: true}),
+  );
+  const [kind, ...rest] = positionals;
+  note({kind});
+  assert(
+    at("Check enrich flags"),
+    !(values.enrich === true && values["no-enrich"] === true),
+    "--enrich and --no-enrich conflict",
+  );
+  assert(
+    at("Check decompose flags"),
+    !(values.decompose === true && values["no-decompose"] === true),
+    "--decompose and --no-decompose conflict",
+  );
+  const overrides = toOverrides(values);
+  assertNumeric(overrides, at);
+
+  if (kind === "new") {
+    return parseNew(values, rest, overrides, at);
+  }
+  if (kind === "resume") {
+    return parseResume(values, rest, overrides, at);
+  }
+  assert(
+    at("Check subcommand"),
+    false,
+    "Expected subcommand 'new' or 'resume'",
+  );
+}
 
 function parseNew(
   values: Values,
   rest: string[],
   overrides: Overrides,
-  fmsg: Fmsg,
-  trc: Trace,
+  at: FnTraceAt,
 ): Command {
   const queries = (values.query ?? []).map((q) => q.trim());
-  assert(rest.length === 0, fmsg("Unexpected arguments for new", trc));
-  assert(queries.length > 0, fmsg("At least one --query is required", trc));
   assert(
-    queries.every((q) => q !== ""),
-    fmsg("--query must not be blank", trc),
+    at("Check arguments"),
+    rest.length === 0,
+    "Unexpected arguments for new",
   );
-
-  const o = Command.new();
-  o.kind = "new";
-  o.queries = queries;
-  o.slug = values.slug ?? "";
-  o.overrides = overrides;
-  return o;
+  assert(
+    at("Check queries"),
+    queries.length > 0,
+    "At least one --query is required",
+  );
+  assert(
+    at("Check queries"),
+    queries.every((q) => q !== ""),
+    "--query must not be blank",
+  );
+  const raw = {kind: "new", queries, slug: values.slug ?? "", overrides};
+  return parseWith(at("Build command"), Command, raw);
 }
 
 function parseResume(
   values: Values,
   rest: string[],
   overrides: Overrides,
-  fmsg: Fmsg,
-  trc: Trace,
+  at: FnTraceAt,
 ): Command {
-  assert(rest.length === 1, fmsg("resume takes exactly one <slug>", trc));
   assert(
+    at("Check arguments"),
+    rest.length === 1,
+    "resume takes exactly one <slug>",
+  );
+  assert(
+    at("Check --query"),
     values.query === undefined,
-    fmsg("--query is not valid for resume", trc),
+    "--query is not valid for resume",
   );
   assert(
+    at("Check --slug"),
     values.slug === undefined,
-    fmsg("--slug is not valid for resume", trc),
+    "--slug is not valid for resume",
   );
   assert(
+    at("Check --breadth-first"),
     overrides["breadthFirst"] === undefined,
-    fmsg("--breadth-first is not valid for resume; the order is fixed", trc),
+    "--breadth-first is not valid for resume; the order is fixed",
   );
+  const raw = {kind: "resume", queries: [], slug: rest[0] ?? "", overrides};
+  return parseWith(at("Build command"), Command, raw);
+}
 
-  const o = Command.new();
-  o.kind = "resume";
-  o.queries = [];
-  o.slug = rest[0] ?? "";
-  o.overrides = overrides;
-  return o;
+function assertNumeric(overrides: Overrides, at: FnTraceAt): void {
+  for (const [key, value] of Object.entries(overrides)) {
+    const isBadNumber = typeof value === "number" && !Number.isFinite(value);
+    assert(at(`Check ${key}`), !isBadNumber, `${key} must be a number`);
+  }
 }
 
 function toOverrides(values: Record<string, unknown>): Overrides {

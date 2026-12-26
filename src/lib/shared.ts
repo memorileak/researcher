@@ -1,31 +1,51 @@
-import {assert, Trace} from "unhappy";
+import {assert, tracer} from "unhappy";
 import type {AskFn, FetchFn, Shared} from "../struct/Shared.js";
+import type {Env} from "../struct/Env.js";
+import type {QueueItem} from "../struct/QueueItem.js";
 import type {ResearchState} from "../struct/ResearchState.js";
 
-type Fmsg = (...m: (string | Trace)[]) => string;
-const fmsg: Fmsg = (...m) => `[shared] ${m.join("; ")}`;
-
 export function needState(shared: Shared): ResearchState {
-  assert(shared.state.slug !== "", fmsg("No state in shared"));
+  const {at} = tracer("needState");
+  assert(at("Check state"), shared.state !== null, "No state in shared");
   return shared.state;
 }
 
+export function needEnv(shared: Shared): Env {
+  const {at} = tracer("needEnv");
+  assert(at("Check env"), shared.env !== null, "No env in shared");
+  return shared.env;
+}
+
+export function needCurrent(shared: Shared): QueueItem {
+  const {at} = tracer("needCurrent");
+  assert(at("Check current"), shared.current !== null, "No current item");
+  return shared.current;
+}
+
 export function needFetch(shared: Shared): FetchFn {
-  assert(shared.fetchFn !== undefined, fmsg("No fetchFn in shared"));
+  const {at} = tracer("needFetch");
+  assert(
+    at("Check fetchFn"),
+    shared.fetchFn !== undefined,
+    "No fetchFn in shared",
+  );
   return shared.fetchFn;
 }
 
 export function needAsk(shared: Shared): AskFn {
-  assert(shared.ask !== undefined, fmsg("No ask in shared"));
+  const {at} = tracer("needAsk");
+  assert(at("Check ask"), shared.ask !== undefined, "No ask in shared");
   return shared.ask;
 }
 
 export function needBaseDir(shared: Shared): string {
-  assert(shared.baseDir !== "", fmsg("No baseDir in shared"));
+  const {at} = tracer("needBaseDir");
+  assert(at("Check baseDir"), shared.baseDir !== "", "No baseDir in shared");
   return shared.baseDir;
 }
 
 export function needSlug(state: ResearchState): string {
-  assert(state.slug !== "", fmsg("State has no slug"));
+  const {at} = tracer("needSlug");
+  assert(at("Check slug"), state.slug !== "", "State has no slug");
   return state.slug;
 }

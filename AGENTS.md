@@ -17,7 +17,7 @@ A TypeScript CLI agent that does iterative web research with a human in the loop
 
 - `src/index.ts`: entry point. `src/flow/researchFlow.ts`: PocketFlow graph.
 - `src/node/`: flow nodes (Init, Decompose, ReviewSubQueries, EnqueueSubQueries, Search, Summarize, ReviewQueries, Enqueue, Report). `src/node/testUtil.ts`: shared test stubs.
-- `src/struct/`: data classes (`Config`, `Env`, `Command`, `ResearchState`, `Shared`, ...). Fields are zero-valued in the constructor (never `undefined`; only `Shared.fetchFn`/`ask` are exceptions); use `isPending()` for pending review/decomposition, `0` for unset numbers. Defaults and ranges live in `Config.ts` (`Config.new()` is all zeros, `Config.defaults()` has the real defaults); `USAGE` lives in `Command.ts`.
+- `src/struct/`: parsed data as Zod schemas with an inferred type of the same name (`Config`, `Env`, `Command`, `QueueItem`, `Finding`, `ResearchState`, ...), built only via `X.parse(raw)` (or `parseWith(at(...), X, raw)` from `src/lib/zodParse.ts` for traced, readable errors); no zero values: absent is `null` (`pendingReview`, `pendingDecomposition`, and `Shared.state`/`env`/`current`; use `needState`/`needEnv`/`needCurrent`). Runtime classes (`Shared`, `ChatRequest`) keep `static new()` with zero-valued fields (never `undefined`; only `Shared.fetchFn`/`ask` are exceptions). Defaults and ranges live in the `Config` schema (`Config.parse({})` is the defaults); `USAGE` and `parseCommand(argv)` live in `Command.ts`.
 - `src/lib/`: `llm.ts`, `brave.ts`, `prompt.ts`, `review.ts`, `store.ts`, `providers/` (protocols `openaiChat`, `openaiResponses`, `anthropic`; presets in `registry.ts`).
 - `src/lib/pocketflow.ts`: vendored. **Do not edit.**
 - Docs: `README.md` (usage), `SPEC.md` (main spec) plus `SPEC-*.md` deltas while in progress; `spec/archived/` and `tasks/archived/` hold finished deltas, plans and todos.
@@ -44,137 +44,105 @@ A TypeScript CLI agent that does iterative web research with a human in the loop
 
 # Defensive programming with unhappy
 
-Fail loudly, early, with enough context to diagnose. Uses `attempt`, `attemptSync`, `assert`, `str`, `errmsg`, `errstr`, `Trace` from `unhappy`.
+Fail loudly and early, with enough context to diagnose. Use the utilities from `unhappy`.
 
 ## Rules
 
-1. **Use `unhappy` for all error handling.** No ad-hoc `try/catch` or messages.
-2. **Parse at boundaries, once.** Boundaries: CLI args, env vars, files, tool args, external API results. Raw input is `unknown` until parsed into a trusted type. Code past the boundary takes trusted types and never re-validates.
-3. **Every data structure is a class** with public fields, a static `new()` (default instance with every field initialized to its type's empty/zero value, e.g., `""`, `0`, `false`, `[]`, `{}`), and a static `parse(raw: unknown)` (fills fields, validates, throws with trace context).
-4. **Wrap every fallible call** in `attempt` (async) or `attemptSync` (sync) with a trace context message. Never swallow errors.
-5. **`assert` assumptions and invariants** with trace context. It throws and narrows types.
-6. **Build context** with a local `fmsg` + `trc = Trace.new()` (below). Push values as they become known. Format values with `str()`, never raw interpolation.
-7. **No `any`, no `as`.** Use `unknown` plus parsing.
+1. **Use `unhappy` utilities for all error handling.** Never use raw `try/catch`.
+2. **Wrap every fallible call** in `attempt`/`attemptSync` or `tryCatch`/`tryCatchSync`. Never swallow an error silently: either propagate it with a trace, or handle it explicitly (e.g. log it and continue).
+3. **Trace on the way out.** Always throw `errWithTrace(trace, originalError)`. Never throw an error without a trace.
+4. **Build the `diag` object as you go.** Record values into it (with `note`) as they become known.
+5. **`assert` assumptions and invariants** with a trace entry. It throws and narrows types.
+6. **Parse at boundaries once.** Data at a boundary is `unknown` until parsed into a trusted type. Trusted data after parsing can be passed around without re-validation. Boundary examples: CLI args, env vars, files, user inputs, raw database records, external API results, etc.
+7. **No `any`.** Use `unknown` plus parsing.
 
-## fmsg + Trace
+## Parsing untrusted data at boundaries
 
-`fmsg` prefixes the function name and joins parts with `; `. Keep the prefix equal to the function name (update it on rename). `Trace` accumulates `key=value` pairs and stringifies. `attempt` prepends its context to the underlying error, so errors nest as they propagate: `[main] Get items; url=... : [getItems] Fetch; url=... : HTTP 500`. At the top level catch once; print with `errmsg` (one line, user-facing) or `errstr` (stacks and causes, logs).
+1. **Use Zod for defining data struct schemas, validating and parsing raw unknown data into trusted data types:** This project comes with Zod v4 installed, use it.
 
-## Example
+2. **Never return untrusted data.** If a function receives untrusted data, it must parse it into a trusted type before returning.
+
+## Traceable coding pattern
+
+1. **Start a function with `tracer`**: `tracer(func, diag)` takes the function name and the initial diagnostics (usually the function parameters). It returns `at`, which produces a `TraceEntry` from a step name, and `note`, which adds values to the diagnostics. `at` captures the diagnostics as they are when it is called, so values passed to `note` afterwards are not included in earlier entries.
 
 ```ts
 import {
-  assert,
   attempt,
   attemptSync,
-  errmsg,
-  str,
+  assert,
+  errWithTrace,
+  tracer,
   tryCatch,
-  Trace,
 } from "unhappy";
 
-class Item {
-  id: string;
-  quantity: number;
-
-  constructor() {
-    this.id = "";
-    this.quantity = 0;
-  }
-
-  static new(): Item {
-    return new Item();
-  }
-
-  static parse(raw: unknown): Item {
-    const fmsg = (...m: (string | Trace)[]) => `[Item.parse] ${m.join("; ")}`;
-    const trc = Trace.new();
-
-    assert(typeof raw === "object" && raw !== null, fmsg("Not an object", trc));
-    const id: unknown = "id" in raw ? raw.id : undefined;
-    const quantity: unknown = "quantity" in raw ? raw.quantity : undefined;
-    trc.pushEntries({id, quantity});
-
-    assert(typeof id === "string" && id.trim() !== "", fmsg("Invalid id", trc));
-    assert(
-      typeof quantity === "number" && Number.isInteger(quantity),
-      fmsg("Invalid quantity", trc),
-    );
-
-    const o = Item.new();
-    o.id = id;
-    o.quantity = quantity;
-    return o;
-  }
-}
-
-async function main(url: string): Promise<void> {
-  const fmsg = (...m: (string | Trace)[]) => `[main] ${m.join("; ")}`;
-  const trc = Trace.new();
-  trc.push("url", url);
-
-  assert(
-    typeof url === "string" && url.trim() !== "",
-    fmsg("Invalid url", trc),
-  );
-
-  const items = await attempt(fmsg("Get items", trc), () => getItems(url));
-  console.log(`${items.length} items`);
-}
-
-async function getItems(url: string): Promise<Item[]> {
-  const fmsg = (...m: (string | Trace)[]) => `[getItems] ${m.join("; ")}`;
-  const trc = Trace.new();
-  trc.push("url", url);
-
-  const raw = await attempt(fmsg("Fetch", trc), () => fetchJson(url));
-  assert(Array.isArray(raw) && raw.length > 0, fmsg("No items", trc));
-  trc.push("raw.length", raw.length);
-
-  const rows: unknown[] = raw;
-  const items: Item[] = [];
-  for (const [i, row] of rows.entries()) {
-    items.push(
-      attemptSync(fmsg(`Parse items[${i}]`, trc), () => Item.parse(row)),
-    );
-  }
-  return items;
-}
-
-async function fetchJson(url: string): Promise<unknown> {
-  const fmsg = (...m: (string | Trace)[]) => `[fetchJson] ${m.join("; ")}`;
-  const res = await fetch(url);
-  assert(res.ok, fmsg(`HTTP ${str(res.status)}`));
-  return res.json();
-}
-
-async function run(): Promise<void> {
-  const rs = await tryCatch(() => main(process.argv[2] ?? ""));
-  if (rs.error) {
-    console.error(errmsg(rs.error));
-    process.exitCode = 1;
-  }
-}
-
-if (import.meta.main) {
-  await run();
+function myFunction(param1: string, param2: number): void {
+  const {at, note} = tracer("myFunction", {param1, param2});
+  // Function body here
 }
 ```
 
-Entry points validate their own inputs (args, env) with `assert`, wrap each step in `attempt`, and pass only trusted values onward.
+2. **Wrap every fallible call** in `attempt`/`attemptSync` or `tryCatch`/`tryCatchSync`. When throwing, always include a trace entry.
+
+```ts
+// attempt/attemptSync are shortcuts: they throw on error with a trace entry.
+// Keep the callback a one-expression call to a named function.
+const data = await attempt(at("Fallible action"), () => fallibleCall());
+
+// tryCatch/tryCatchSync if you want to handle the TryCatchResult yourself
+const rs = await tryCatch(() => fallibleCall());
+if (rs.error) {
+  throw errWithTrace(at("Fallible action"), rs.error);
+}
+
+// Raise a new error (not caused by another call)
+throw errWithTrace(at("Check cart state"), new Error("Cart is locked"));
+```
+
+`errWithTrace` mutates the error and appends to `error.traces`. Do not call it on an error that `attempt`/`attemptSync`/`unwrap` already traced in the same function; that adds a duplicate entry. `errmsg(error)` prints the traces outermost first.
+
+3. **Build `diag` as you go**: record values with `note` as they become known. For arrays, record the length. For objects, record the id or other identifying fields.
+
+```ts
+note({url});
+const items = await attempt(at("Get items from URL"), () => getItems(url));
+note({items: items.length});
+```
+
+4. **`assert` assumptions and invariants** with a trace entry. It throws and narrows types.
+
+```ts
+const rawItems: unknown = await attempt(
+  at("Fetch raw items from URL"),
+  () => fetchJson(url), // fetchJson: your helper returning parsed JSON as `unknown`
+);
+assert(
+  at("Validate rawItems"),
+  Array.isArray(rawItems) && rawItems.length > 0,
+  "Expected non-empty array of rawItems",
+);
+note({rawItems: rawItems.length});
+return rawItems.map((raw, i) =>
+  attemptSync(at(`Parse rawItems[${i}]`), () => Item.parse(raw)),
+);
+```
+
+Note: `tracer` never mutates a diagnostics object after creating it, so `at` is cheap and entries can share it. The copy happens in `note`. Nested objects are not copied, so do not mutate them after recording them.
+
+Simple helpers and tests do not need `tracer`. Use it where a failure needs diagnosing.
 
 ## Checklist
 
-- [ ] External data is `unknown` until parsed by a class's `parse`.
-- [ ] Each class has `new()` (all fields set to empty/zero) and `parse(raw: unknown)`.
-- [ ] Every fallible call is in `attempt`/`attemptSync` with `fmsg(..., trc)` context.
+- [ ] Every fallible call is in `attempt`/`attemptSync` or `tryCatch`/`tryCatchSync`.
+- [ ] Every throw uses `errWithTrace(trace, originalError)`.
 - [ ] Invariants use `assert` with trace context.
-- [ ] Values in messages go through `str()` or `Trace`.
-- [ ] No `any`, no `as`, no silent `catch`.
+- [ ] External data is `unknown` until parsed by Zod.
+- [ ] Each data struct schema is defined with Zod.
+- [ ] No `any`, no silently swallowed errors.
 
 <!-- DEFENSIVE_PROGRAMMING_END -->
 
-<!-- MAXIMIZE_LINEARITY_START -->
+<!-- LINEAR_CODE_FLOW_START -->
 
 # Linear, readable code
 
@@ -186,12 +154,13 @@ Rules for code that reads top to bottom with minimal branching and nesting, usin
 2. **Max 2 nesting levels** of `if`/`else`/`for`/`while`/`switch`. Deeper? Extract a function or invert with a guard.
 3. **No `else` after `return`/`throw`/`continue`.** Prefer early exits over `else` chains.
 4. **`async`/`await` only.** No `.then()` chains, no callback-style APIs (wrap them in a Promise once, at the edge).
-5. **No inline anonymous callbacks** beyond trivial one-expression lambdas (`x => x.id`). Anything with statements gets a named function.
-6. **No raw `try/catch`.** Use `attempt`/`attemptSync` to add context and propagate. Use `tryCatch`/`tryCatchSync` and check `error` when you must handle failure locally. Use `unwrapOr` to recover with a fallback.
+5. **No inline anonymous callbacks** beyond trivial one-expression lambdas (`x => x.id`). Anything with statements gets a named function. This includes callbacks passed to `attempt`/`tryCatch`: use `() => namedFn(args)`.
+6. **No raw `try/catch`.** Use `attempt`/`attemptSync` to add trace and propagate. Use `tryCatch`/`tryCatchSync` and check `error` when you must handle failure locally.
 7. **One function, one job**, at one level of abstraction. A function that mixes orchestration and detail, or needs "and" to describe it, gets split.
 8. **Name the intent.** Extract complex conditions into named booleans or functions (`const isExpired = ...`). Avoid more than 3 parameters; pass a typed object instead.
 9. **Step-down order.** Entry/orchestration functions at the top of the file. Helpers go below, in the order they are first called.
-10. **Prefer data flow over mutation.** Use `map`/`filter` with named functions, or a flat loop, over loops that mutate several outer variables.
+10. **Prefer `function x() {...}` over `const x = () => { ... }`**. This supports the step-down order above, because function declarations are hoisted.
+11. **Prefer data flow over mutation.** Use `map`/`filter` with named functions, or a flat loop, over loops that mutate several outer variables.
 
 ## Example
 
@@ -218,10 +187,10 @@ async function processOrder(order: Order | undefined) {
 After (same behavior: tolerates a missing order, ignores an empty order, logs a failed shipment and continues):
 
 ```ts
-import {errmsg, str, tryCatch} from "unhappy";
-
 async function processOrder(order: Order | undefined): Promise<void> {
-  if (!order) return;
+  if (!order) {
+    return;
+  }
 
   for (const item of order.items.filter(isInStock)) {
     await shipOrLog(item);
@@ -233,14 +202,14 @@ function isInStock(item: Item): boolean {
 }
 
 async function shipOrLog(item: Item): Promise<void> {
+  const {at} = tracer("shipOrLog", {item: item.id});
   const {error} = await tryCatch(() => ship(item));
   if (error) {
-    console.log(`[shipOrLog] Ship item; id=${str(item.id)}: ${errmsg(error)}`);
+    // Handled explicitly: log and continue with the next item.
+    console.error(errmsg(errWithTrace(at("Ship item"), error)));
   }
 }
 ```
-
-Refactoring for linearity must not change behavior. If you want a failed shipment to abort the loop instead, that is a behavior change: use `await attempt(fmsg("Ship item", ...), () => ship(item))` and say so explicitly.
 
 ## Checklist
 
@@ -248,9 +217,11 @@ Refactoring for linearity must not change behavior. If you want a failed shipmen
 - [ ] Nesting depth is at most 2; no `else` after an early exit.
 - [ ] No `.then()` or callback APIs; `async`/`await` only.
 - [ ] No inline callbacks with statements; they are named functions.
-- [ ] No raw `try/catch`; uses `attempt`, `tryCatch`, or `unwrapOr`.
+- [ ] No raw `try/catch`; use `attempt`/`attemptSync` or `tryCatch`/`tryCatchSync`.
 - [ ] Each function does one thing at one abstraction level.
 - [ ] Complex conditions are named; functions take at most 3 params.
 - [ ] Callers sit above the helpers they call.
+- [ ] No top-level `const x = () => { ... }`; use `function x() { ... }`.
+- [ ] Data flows through `map`/`filter` or a flat loop rather than mutating several outer variables.
 
-<!-- MAXIMIZE_LINEARITY_END -->
+<!-- LINEAR_CODE_FLOW_END -->

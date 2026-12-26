@@ -7,10 +7,11 @@ import {
   stubFetch,
   summaryReply,
   withTmp,
+  errmsgMatches,
 } from "../node/testUtil.js";
 import type {Stub} from "../node/testUtil.js";
 import {loadState, reportPath, reviewPath, saveState} from "../lib/store.js";
-import {Command} from "../struct/Command.js";
+import {parseCommand} from "../struct/Command.js";
 import {Config} from "../struct/Config.js";
 import {Finding} from "../struct/Finding.js";
 import {PendingReview} from "../struct/PendingReview.js";
@@ -57,7 +58,7 @@ async function run(
     ask,
     ...(contextTokens === undefined ? {} : {contextTokens}),
   });
-  await buildResearchFlow(Command.parse(argv)).run(shared);
+  await buildResearchFlow(parseCommand(argv)).run(shared);
   return shared;
 }
 
@@ -150,7 +151,7 @@ test("flow: crash during review resumes at review without repeating calls", asyn
       /interrupted/,
     );
     const mid = await loadState(dir, "s");
-    assert.ok(mid.pendingReview.isPending());
+    assert.notEqual(mid.pendingReview, null);
     assert.equal(stub.braveQueries.length, 1);
 
     const ok = scriptedAsk(dir, "s", async () => {});
@@ -202,26 +203,27 @@ test("flow: resume from a saved pendingReview skips search and LLM summary", asy
   await withTmp(async (dir) => {
     const state = startState("s", ["a"]);
     state.queue = [];
-    const p = PendingReview.new();
-    p.item = QueueItem.parse({
-      query: "a",
-      parentQuery: "",
-      parentSummary: "",
-      rootQuery: "a",
-      decomposed: false,
-      splitFrom: "",
-    });
-    p.finding = Finding.parse({
-      query: "a",
-      parentQuery: "",
-      rootQuery: "a",
-      summary: "saved summary",
-      background: "",
-      results: [{title: "T", url: "https://u", snippets: []}],
-      recommendedQueries: ["x"],
+    const p = PendingReview.parse({
+      item: {
+        query: "a",
+        parentQuery: "",
+        parentSummary: "",
+        rootQuery: "a",
+        decomposed: false,
+        splitFrom: "",
+      },
+      finding: {
+        query: "a",
+        parentQuery: "",
+        rootQuery: "a",
+        summary: "saved summary",
+        background: "",
+        results: [{title: "T", url: "https://u", snippets: []}],
+        recommendedQueries: ["x"],
+      },
     });
     state.findings = [p.finding];
-    state.explored = new Set(["a"]);
+    state.explored = ["a"];
     state.pendingReview = p;
     await saveState(dir, state);
 
@@ -323,7 +325,10 @@ test("flow: a context too small for the report fails at startup", async () => {
       /too small/,
     );
     assert.equal(stub.braveQueries.length, 0);
-    await assert.rejects(() => loadState(dir, "s"), /Read state file/);
+    await assert.rejects(
+      () => loadState(dir, "s"),
+      errmsgMatches(/Read state file/),
+    );
   });
 });
 
@@ -370,7 +375,10 @@ test("flow: a context too small for the search context fails at startup", async 
       /too small for the search context/,
     );
     assert.equal(stub.braveQueries.length, 0);
-    await assert.rejects(() => loadState(dir, "s"), /Read state file/);
+    await assert.rejects(
+      () => loadState(dir, "s"),
+      errmsgMatches(/Read state file/),
+    );
   });
 });
 
@@ -630,7 +638,7 @@ test("flow: a compound root is split, never searched, and sub-queries are explor
     assert.match(stub.decomposePrompts[0] ?? "", new RegExp(COMPOUND));
     const saved = await loadState(dir, "s");
     assert.equal(saved.status, "done");
-    assert.equal(saved.pendingDecomposition.isPending(), false);
+    assert.equal(saved.pendingDecomposition, null);
     assert.equal(saved.findings.length, 6);
     assert.ok(saved.findings.every((f) => f.rootQuery === COMPOUND));
   });
@@ -692,7 +700,7 @@ test("flow: crash during the sub-query review resumes there without another deco
       /interrupted/,
     );
     const mid = await loadState(dir, "s");
-    assert.deepEqual(mid.pendingDecomposition.subQueries, SUBS);
+    assert.deepEqual(mid.pendingDecomposition?.subQueries, SUBS);
     assert.equal(mid.queue.length, 0);
     assert.equal(stub.braveQueries.length, 0);
     assert.equal(stub.decomposePrompts.length, 1);
@@ -737,7 +745,7 @@ test("flow: stop on the only compound root fails the report with 'No findings to
     const saved = await loadState(dir, "s");
     assert.equal(saved.status, "reporting");
     assert.equal(saved.queue.length, 0);
-    assert.equal(saved.pendingDecomposition.isPending(), false);
+    assert.equal(saved.pendingDecomposition, null);
   });
 });
 

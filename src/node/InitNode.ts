@@ -1,4 +1,4 @@
-import {assert, Trace} from "unhappy";
+import {assert, tracer} from "unhappy";
 import {
   assertStateAbsent,
   fileExists,
@@ -7,14 +7,15 @@ import {
   saveState,
   slugify,
 } from "../lib/store.js";
-import {needBaseDir, needSlug} from "../lib/shared.js";
+import {needBaseDir, needEnv, needSlug} from "../lib/shared.js";
 import {assertSearchFits, inputBudget} from "../lib/tokens.js";
 import {isNonEmptyString} from "../lib/parse.js";
 import type {Env} from "../struct/Env.js";
 import {Node} from "../lib/pocketflow.js";
+import {parseWith} from "../lib/zodParse.js";
 import type {Command} from "../struct/Command.js";
 import {Config} from "../struct/Config.js";
-import {ResearchState} from "../struct/ResearchState.js";
+import {startState, type ResearchState} from "../struct/ResearchState.js";
 import type {Shared} from "../struct/Shared.js";
 
 export class InitNode extends Node<Shared> {
@@ -27,7 +28,7 @@ export class InitNode extends Node<Shared> {
 
   async post(shared: Shared): Promise<string> {
     const baseDir = needBaseDir(shared);
-    const env = shared.env;
+    const env = needEnv(shared);
     shared.state =
       this.command.kind === "resume"
         ? await resumeState(baseDir, this.command, env)
@@ -41,18 +42,17 @@ async function newState(
   command: Command,
   env: Env,
 ): Promise<ResearchState> {
-  const fmsg = (...m: (string | Trace)[]) => `[InitNode.new] ${m.join("; ")}`;
-  const trc = Trace.new();
+  const {at, note} = tracer("InitNode.new", {baseDir});
   const queries = command.queries;
-  assert(queries.length > 0, fmsg("No queries", trc));
+  assert(at("Check queries"), queries.length > 0, "No queries");
   const first = queries[0] ?? "";
 
   const slug = isNonEmptyString(command.slug) ? command.slug : slugify(first);
-  trc.push("slug", slug);
+  note({slug});
   await assertStateAbsent(baseDir, slug);
-  const config = Config.parse(command.overrides);
+  const config = parseWith(at("Parse config"), Config, command.overrides);
   assertBudget(env, config);
-  const state = ResearchState.start(slug, queries, config);
+  const state = startState(slug, queries, config);
   await saveState(baseDir, state);
   return state;
 }
@@ -62,11 +62,8 @@ async function resumeState(
   command: Command,
   env: Env,
 ): Promise<ResearchState> {
-  const fmsg = (...m: (string | Trace)[]) =>
-    `[InitNode.resume] ${m.join("; ")}`;
-  const trc = Trace.new();
-  assert(isNonEmptyString(command.slug), fmsg("No slug", trc));
-  trc.push("slug", command.slug);
+  const {at} = tracer("InitNode.resume", {baseDir, slug: command.slug});
+  assert(at("Check slug"), isNonEmptyString(command.slug), "No slug");
 
   const state = await loadState(baseDir, command.slug);
   const overrides = command.overrides;
@@ -74,7 +71,10 @@ async function resumeState(
     return state;
   }
 
-  state.config = Config.parse({...state.config, ...overrides});
+  state.config = parseWith(at("Parse config"), Config, {
+    ...state.config,
+    ...overrides,
+  });
   assertBudget(env, state.config);
   await saveState(baseDir, state);
   return state;
@@ -90,10 +90,10 @@ async function nextAction(
   if (state.status === "reporting") {
     return "finish";
   }
-  if (state.pendingReview.isPending()) {
+  if (state.pendingReview !== null) {
     return "review";
   }
-  if (state.pendingDecomposition.isPending()) {
+  if (state.pendingDecomposition !== null) {
     return "review-split";
   }
   if (state.queue.length === 0) {
@@ -111,9 +111,12 @@ async function doneAction(
 }
 
 function assertBudget(env: Env, config: Config): void {
-  const fmsg = (...m: (string | Trace)[]) =>
-    `[InitNode.budget] ${m.join("; ")}`;
-  assert(env.llmContextTokens > 0, fmsg("No context tokens"));
+  const {at} = tracer("InitNode.budget", {contextTokens: env.llmContextTokens});
+  assert(
+    at("Check context tokens"),
+    env.llmContextTokens > 0,
+    "No context tokens",
+  );
   inputBudget(env.llmContextTokens, config.maxFinalReportWords);
   assertSearchFits(
     env.llmContextTokens,

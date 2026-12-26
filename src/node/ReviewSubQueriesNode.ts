@@ -1,4 +1,4 @@
-import {assert, Trace} from "unhappy";
+import {assert, tracer} from "unhappy";
 import {Node} from "../lib/pocketflow.js";
 import {
   renderSubQueryReviewFile,
@@ -14,17 +14,16 @@ type Prep = {view: SubQueryReviewView; ask: AskFn};
 
 export class ReviewSubQueriesNode extends Node<Shared> {
   async prep(shared: Shared): Promise<Prep> {
-    const fmsg = (...m: (string | Trace)[]) =>
-      `[ReviewSubQueriesNode.prep] ${m.join("; ")}`;
+    const {at} = tracer("ReviewSubQueriesNode.prep");
     const state = needState(shared);
     const pending = state.pendingDecomposition;
-    assert(pending.isPending(), fmsg("No pending decomposition"));
+    assert(at("Check pending"), pending !== null, "No pending decomposition");
     const view: SubQueryReviewView = {
       file: reviewPath(needBaseDir(shared), needSlug(state)),
       compound: pending.item.query,
       root: pending.item.rootQuery,
       subQueries: pending.subQueries,
-      explored: [...state.explored],
+      explored: state.explored,
     };
     return {view, ask: needAsk(shared)};
   }

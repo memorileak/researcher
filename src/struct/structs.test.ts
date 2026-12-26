@@ -7,27 +7,8 @@ import {PendingDecomposition} from "./PendingDecomposition.js";
 import {PendingReview} from "./PendingReview.js";
 import {QueueItem} from "./QueueItem.js";
 import {SearchResult} from "./SearchResult.js";
-
-test("Config.new has every field zero-valued, unlike Config.defaults", () => {
-  const c = Config.new();
-  assert.deepEqual(Object.keys(c).sort(), [
-    "breadthFirst",
-    "decompose",
-    "enrich",
-    "maxBackgroundWords",
-    "maxContextTokens",
-    "maxFinalReportWords",
-    "maxRecommendedQueries",
-    "maxSubQueries",
-    "maxSummaryWords",
-    "searchTopK",
-  ]);
-  assert.equal(c.searchTopK, 0);
-  assert.equal(c.maxSummaryWords, 0);
-  assert.equal(c.enrich, false);
-  assert.equal(c.decompose, false);
-  assert.equal(Config.defaults().searchTopK, 20);
-});
+import {errmsgMatches, zodIssueAt} from "../node/testUtil.js";
+import {parseWith} from "../lib/zodParse.js";
 
 test("Config.parse applies defaults", () => {
   const c = Config.parse({});
@@ -38,6 +19,21 @@ test("Config.parse applies defaults", () => {
   assert.equal(c.maxFinalReportWords, 4500);
   assert.equal(c.maxBackgroundWords, 200);
   assert.equal(c.enrich, true);
+  assert.equal(c.breadthFirst, false);
+  assert.equal(c.maxSubQueries, 10);
+  assert.equal(c.decompose, true);
+  assert.deepEqual(Object.keys(c), [
+    "searchTopK",
+    "maxContextTokens",
+    "maxSummaryWords",
+    "maxRecommendedQueries",
+    "maxFinalReportWords",
+    "maxBackgroundWords",
+    "enrich",
+    "breadthFirst",
+    "maxSubQueries",
+    "decompose",
+  ]);
 });
 
 test("Config.parse keeps provided values", () => {
@@ -52,7 +48,7 @@ test("Config.parse rejects non-positive or non-integer values", () => {
 
 test("Config.parse rejects non-objects", () => {
   for (const bad of [null, "x", 1, []]) {
-    assert.throws(() => Config.parse(bad), /Not an object/);
+    assert.throws(() => Config.parse(bad), /expected object/);
   }
 });
 
@@ -80,7 +76,7 @@ test("QueueItem.parse rejects blank query and missing parents", () => {
         decomposed: false,
         splitFrom: "",
       }),
-    /Invalid query/,
+    zodIssueAt("query"),
   );
   assert.throws(
     () =>
@@ -91,7 +87,7 @@ test("QueueItem.parse rejects blank query and missing parents", () => {
         decomposed: false,
         splitFrom: "",
       }),
-    /Invalid parentQuery/,
+    zodIssueAt("parentQuery"),
   );
   assert.throws(
     () =>
@@ -102,7 +98,7 @@ test("QueueItem.parse rejects blank query and missing parents", () => {
         decomposed: false,
         splitFrom: "",
       }),
-    /Invalid parentSummary/,
+    zodIssueAt("parentSummary"),
   );
 });
 
@@ -111,15 +107,15 @@ test("SearchResult.parse keeps snippets and rejects bad url or snippets", () => 
   assert.deepEqual(r.snippets, ["a"]);
   assert.throws(
     () => SearchResult.parse({title: "t", url: "https://x"}),
-    /Invalid snippets/,
+    zodIssueAt("snippets"),
   );
   assert.throws(
     () => SearchResult.parse({title: "t", url: "", snippets: []}),
-    /Invalid url/,
+    zodIssueAt("url"),
   );
   assert.throws(
     () => SearchResult.parse({url: "u", snippets: []}),
-    /Invalid title/,
+    zodIssueAt("title"),
   );
 });
 
@@ -137,13 +133,16 @@ test("Finding.parse parses nested results and reports the index on error", () =>
   assert.equal(f.results[0]?.url, "https://x");
   assert.throws(
     () => Finding.parse({...good, results: [{title: "t"}]}),
-    /results\[0\]/,
+    zodIssueAt("results.0.url"),
   );
   assert.throws(
     () => Finding.parse({...good, recommendedQueries: [1]}),
-    /recommendedQueries/,
+    zodIssueAt("recommendedQueries.0"),
   );
-  assert.throws(() => Finding.parse({...good, summary: 1}), /Invalid summary/);
+  assert.throws(
+    () => Finding.parse({...good, summary: 1}),
+    zodIssueAt("summary"),
+  );
 });
 
 test("Config.parse enforces searchTopK and maxContextTokens ranges", () => {
@@ -162,7 +161,7 @@ test("Config.parse enforces searchTopK and maxContextTokens ranges", () => {
 });
 
 test("Config.parse defaults maxSubQueries to 10 and decompose to true", () => {
-  const c = Config.defaults();
+  const c = Config.parse({});
   assert.equal(c.maxSubQueries, 10);
   assert.equal(c.decompose, true);
   assert.equal(Config.parse({maxSubQueries: 3}).maxSubQueries, 3);
@@ -190,15 +189,15 @@ test("QueueItem.parse rejects missing rootQuery, decomposed and splitFrom", () =
   assert.equal(q.splitFrom, "");
   assert.throws(
     () => QueueItem.parse({...good, rootQuery: " "}),
-    /Invalid rootQuery/,
+    zodIssueAt("rootQuery"),
   );
   assert.throws(
     () => QueueItem.parse({...good, decomposed: "no"}),
-    /Invalid decomposed/,
+    zodIssueAt("decomposed"),
   );
   assert.throws(
     () => QueueItem.parse({...good, splitFrom: undefined}),
-    /Invalid splitFrom/,
+    zodIssueAt("splitFrom"),
   );
 });
 
@@ -215,7 +214,7 @@ test("Finding.parse rejects a missing rootQuery", () => {
   assert.equal(Finding.parse(good).rootQuery, "q");
   assert.throws(
     () => Finding.parse({...good, rootQuery: undefined}),
-    /Invalid rootQuery/,
+    zodIssueAt("rootQuery"),
   );
 });
 
@@ -233,61 +232,88 @@ test("PendingDecomposition.parse checks item and subQueries", () => {
   assert.deepEqual(p.subQueries, ["x", "y"]);
   assert.throws(
     () => PendingDecomposition.parse({item, subQueries: [1]}),
-    /Invalid subQueries/,
+    zodIssueAt("subQueries.0"),
   );
   assert.throws(
     () => PendingDecomposition.parse({item: {query: "a"}, subQueries: []}),
-    /QueueItem.parse/,
+    zodIssueAt("item.rootQuery"),
   );
 });
 
-test("SearchResult.new, Finding.new and QueueItem.new are zero-valued", () => {
-  assert.deepEqual({...SearchResult.new()}, {title: "", url: "", snippets: []});
-  assert.deepEqual(
-    {...Finding.new()},
-    {
-      query: "",
-      parentQuery: "",
-      rootQuery: "",
-      summary: "",
-      background: "",
-      results: [],
-      recommendedQueries: [],
-    },
+test("PendingReview and PendingDecomposition reject a bad item", () => {
+  assert.throws(
+    () => PendingReview.parse({item: {query: "a"}, finding: {}}),
+    zodIssueAt("item.rootQuery"),
   );
-  assert.deepEqual(
-    {...QueueItem.new()},
-    {
-      query: "",
-      parentQuery: "",
-      parentSummary: "",
-      rootQuery: "",
-      decomposed: false,
-      splitFrom: "",
-    },
+  assert.throws(
+    () => PendingDecomposition.parse({item: {query: "a"}, subQueries: []}),
+    zodIssueAt("item.rootQuery"),
   );
 });
 
-test("Decomposition.new is zero-valued", () => {
-  assert.deepEqual({...Decomposition.new()}, {atomic: false, subQueries: []});
-});
-
-test("PendingReview and PendingDecomposition: isPending follows the item", () => {
-  const review = PendingReview.new();
-  const split = PendingDecomposition.new();
-  assert.equal(review.isPending(), false);
-  assert.equal(split.isPending(), false);
-  assert.deepEqual(split.subQueries, []);
-  const item = {
-    query: "a",
+test("Finding.parse reports the failing result by index", () => {
+  const good = {
+    query: "q",
     parentQuery: "",
-    parentSummary: "",
-    rootQuery: "a",
-    decomposed: false,
-    splitFrom: "",
+    rootQuery: "q",
+    summary: "s",
+    background: "",
+    results: [
+      {title: "t", url: "u", snippets: []},
+      {title: "t", url: "", snippets: []},
+    ],
+    recommendedQueries: [],
   };
-  assert.equal(
-    PendingDecomposition.parse({item, subQueries: []}).isPending(),
-    true,
+  assert.throws(() => Finding.parse(good), zodIssueAt("results.1.url"));
+});
+
+test("Decomposition: rules and normalisation", () => {
+  assert.deepEqual(Decomposition.parse({atomic: true, subQueries: []}), {
+    atomic: true,
+    subQueries: [],
+  });
+  assert.deepEqual(
+    Decomposition.parse({atomic: false, subQueries: [" a ", "b"]}),
+    {
+      atomic: false,
+      subQueries: ["a", "b"],
+    },
   );
+  assert.deepEqual(Decomposition.parse({atomic: false, subQueries: ["a"]}), {
+    atomic: true,
+    subQueries: [],
+  });
+  assert.throws(() => Decomposition.parse({atomic: true, subQueries: ["a"]}));
+  assert.throws(() => Decomposition.parse({atomic: false, subQueries: []}));
+});
+
+test("parseWith reports the failing path and adds a trace", () => {
+  const trace = {func: "t", step: "Parse item", diag: {}};
+  assert.throws(
+    () => parseWith(trace, QueueItem, {query: " "}),
+    errmsgMatches(/at query[\s\S]*\[t\] <Parse item>/),
+  );
+});
+
+test("Config: every numeric field defaults, accepts its bounds and rejects bad values", () => {
+  const table: [string, number, number, number][] = [
+    ["searchTopK", 20, 1, 50],
+    ["maxContextTokens", 32768, 1024, 32768],
+    ["maxSummaryWords", 700, 1, 100000],
+    ["maxRecommendedQueries", 5, 1, 100000],
+    ["maxFinalReportWords", 4500, 1, 100000],
+    ["maxBackgroundWords", 200, 1, 100000],
+    ["maxSubQueries", 10, 1, 100000],
+  ];
+  for (const [key, dflt, min, max] of table) {
+    assert.equal(Config.parse({})[key as keyof Config], dflt, key);
+    assert.equal(Config.parse({[key]: min})[key as keyof Config], min, key);
+    assert.equal(Config.parse({[key]: max})[key as keyof Config], max, key);
+    assert.throws(() => Config.parse({[key]: min - 1}), zodIssueAt(key));
+    assert.throws(() => Config.parse({[key]: 1.5}), zodIssueAt(key));
+    assert.throws(() => Config.parse({[key]: null}), zodIssueAt(key));
+  }
+  for (const key of ["enrich", "breadthFirst", "decompose"]) {
+    assert.throws(() => Config.parse({[key]: "yes"}), zodIssueAt(key));
+  }
 });

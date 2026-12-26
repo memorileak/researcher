@@ -76,11 +76,11 @@ test("Env: defaults, invalid values", () => {
   );
   assert.throws(
     () => Env.parse({...base, LLM_EXTRA_HEADERS: "[1]"}),
-    /Not an object/,
+    /expected record/,
   );
   assert.throws(
     () => Env.parse({...base, LLM_EXTRA_HEADERS: '{"a":1}'}),
-    /strings/,
+    /expected string/,
   );
 });
 
@@ -198,10 +198,7 @@ test("empty replies are errors", async () => {
   }
 });
 
-test("Env.new and ChatRequest.new are zero-valued; unset max output is 0", () => {
-  assert.equal(Env.new().braveApiKey, "");
-  assert.equal(Env.new().llmContextTokens, 0);
-  assert.deepEqual(Env.new().llmExtraHeaders, {});
+test("ChatRequest.new is zero-valued; unset max output is 0", () => {
   assert.equal(Env.parse(base).llmMaxOutputTokens, 0);
   assert.equal(
     Env.parse({...base, LLM_MAX_OUTPUT_TOKENS: "50"}).llmMaxOutputTokens,
@@ -214,9 +211,12 @@ test("Env.new and ChatRequest.new are zero-valued; unset max output is 0", () =>
   );
 });
 
-test("chat rejects an unparsed Env", async () => {
+test("chat rejects an Env without an API key", async () => {
   const fetchFn: FetchFn = async () => {
     throw new Error("must not be called");
   };
-  await assert.rejects(() => chat(Env.new(), msgs, fetchFn), /No LLM API key/);
+  await assert.rejects(
+    () => chat({...Env.parse(base), llmApiKey: ""}, msgs, fetchFn),
+    /No LLM API key/,
+  );
 });

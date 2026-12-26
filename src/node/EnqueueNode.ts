@@ -1,30 +1,28 @@
-import {assert, attempt, Trace} from "unhappy";
+import {assert, attempt, tracer} from "unhappy";
 import {Node} from "../lib/pocketflow.js";
 import {needBaseDir, needState} from "../lib/shared.js";
 import {saveState} from "../lib/store.js";
-import {PendingReview} from "../struct/PendingReview.js";
-import {QueueItem} from "../struct/QueueItem.js";
+import type {QueueItem} from "../struct/QueueItem.js";
+import {markExplored} from "../struct/ResearchState.js";
 import type {Shared} from "../struct/Shared.js";
 
 export class EnqueueNode extends Node<Shared> {
   async post(shared: Shared): Promise<string> {
-    const fmsg = (...m: (string | Trace)[]) =>
-      `[EnqueueNode.post] ${m.join("; ")}`;
-    const trc = Trace.new();
+    const {at, note} = tracer("EnqueueNode.post");
     const state = needState(shared);
     const pending = state.pendingReview;
-    assert(pending.isPending(), fmsg("No pending review", trc));
+    assert(at("Check pending"), pending !== null, "No pending review");
     assert(
+      at("Check review command"),
       shared.reviewCommand !== "",
-      fmsg("No next queries; review did not run", trc),
+      "No next queries; review did not run",
     );
     const {item, finding} = pending;
     const queue = state.queue;
     if (shared.reviewCommand === "end") {
       queue.length = 0;
     }
-    const explored = state.explored;
-    trc.push("parent", item.query);
+    note({parent: item.query});
 
     const added = shared.nextQueries.map((q) =>
       toQueueItem(q, item, finding.summary),
@@ -34,13 +32,11 @@ export class EnqueueNode extends Node<Shared> {
     } else {
       queue.unshift(...added);
     }
-    for (const query of shared.nextQueries) {
-      explored.add(query);
-    }
+    markExplored(state, shared.nextQueries);
     const isStopping = queue.length === 0;
-    state.pendingReview = PendingReview.new();
+    state.pendingReview = null;
     state.status = isStopping ? "reporting" : "running";
-    await attempt(fmsg("Save state", trc), () =>
+    await attempt(at("Save state"), () =>
       saveState(needBaseDir(shared), state),
     );
     return isStopping ? "finish" : "continue";
@@ -52,12 +48,12 @@ function toQueueItem(
   parent: QueueItem,
   parentSummary: string,
 ): QueueItem {
-  return QueueItem.parse({
+  return {
     query,
     parentQuery: parent.query,
     parentSummary,
     rootQuery: parent.rootQuery,
     decomposed: false,
     splitFrom: "",
-  });
+  };
 }

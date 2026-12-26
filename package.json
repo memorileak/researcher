@@ -30,6 +30,7 @@
     "typescript": "^7.1.2"
   },
   "dependencies": {
-    "unhappy": "https://github.com/memorileak/unhappy/releases/download/v1.0.5/unhappy-1.0.5.tgz"
+    "unhappy": "https://github.com/memorileak/unhappy/releases/download/v2.0.0/unhappy-2.0.0.tgz",
+    "zod": "^4.6.7"
   }
 }

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
+import {errmsgMatches} from "../node/testUtil.js";
 import {Config} from "../struct/Config.js";
 import {Finding} from "../struct/Finding.js";
 import type {ChatMessage} from "./llm.js";
@@ -189,7 +190,7 @@ test("reduceToReport propagates LLM errors with context", async () => {
         maxWords: 5,
         chat,
       }),
-    /Final call.*boom/s,
+    errmsgMatches(/boom.*Final call/s),
   );
 });
 
@@ -279,7 +280,7 @@ test("report prompts instruct labelled background passages", async () => {
 });
 
 test("default search budget needs LLM_CONTEXT_TOKENS of 34818", () => {
-  const c = Config.defaults();
+  const c = Config.parse({});
   assert.equal(
     (c.maxContextTokens ?? 0) +
       Math.ceil(1.5 * (c.maxSummaryWords ?? 0)) +

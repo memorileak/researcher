@@ -1,10 +1,11 @@
-import {assert, attemptSync, Trace} from "unhappy";
+import {assert, attemptSync, tracer} from "unhappy";
 import {Config} from "../struct/Config.js";
 import {Decomposition} from "../struct/Decomposition.js";
 import {Finding} from "../struct/Finding.js";
 import type {QueueItem} from "../struct/QueueItem.js";
 import type {SearchResult} from "../struct/SearchResult.js";
-import {asRecord, isStringArray} from "./parse.js";
+import {isStringArray} from "./parse.js";
+import {parseWith} from "./zodParse.js";
 
 export type SummaryPromptInput = {
   item: QueueItem;
@@ -50,16 +51,11 @@ export function buildDecomposePrompt(item: QueueItem, config: Config): string {
 }
 
 export function parseDecomposeResponse(text: string): Decomposition {
-  const fmsg = (...m: (string | Trace)[]) =>
-    `[parseDecomposeResponse] ${m.join("; ")}`;
-  const trc = Trace.new();
-  trc.push("text", text);
-  const raw: unknown = attemptSync(fmsg("Parse JSON", trc), () =>
+  const {at} = tracer("parseDecomposeResponse", {text});
+  const raw: unknown = attemptSync(at("Parse JSON"), () =>
     JSON.parse(stripFence(text)),
   );
-  return attemptSync(fmsg("Parse decomposition", trc), () =>
-    Decomposition.parse(raw),
-  );
+  return parseWith(at("Parse decomposition"), Decomposition, raw);
 }
 
 export type ParsedSummary = {
@@ -72,27 +68,33 @@ export function parseSummaryResponse(
   text: string,
   enrich: boolean,
 ): ParsedSummary {
-  const fmsg = (...m: (string | Trace)[]) =>
-    `[parseSummaryResponse] ${m.join("; ")}`;
-  const trc = Trace.new();
-  trc.push("text", text);
+  const {at} = tracer("parseSummaryResponse", {text, enrich});
 
-  const raw: unknown = attemptSync(fmsg("Parse JSON", trc), () =>
+  const raw: unknown = attemptSync(at("Parse JSON"), () =>
     JSON.parse(stripFence(text)),
   );
-  const rec = asRecord(raw, fmsg, trc);
-  const {summary, background, recommendedQueries} = rec;
   assert(
+    at("Check response"),
+    typeof raw === "object" && raw !== null && !Array.isArray(raw),
+    "Not an object",
+  );
+  const {summary, background, recommendedQueries} = Object.fromEntries(
+    Object.entries(raw),
+  );
+  assert(
+    at("Check summary"),
     typeof summary === "string" && summary.trim() !== "",
-    fmsg("Invalid summary", trc),
+    "Invalid summary",
   );
   assert(
+    at("Check recommendedQueries"),
     isStringArray(recommendedQueries),
-    fmsg("Invalid recommendedQueries", trc),
+    "Invalid recommendedQueries",
   );
   assert(
+    at("Check background"),
     !enrich || typeof background === "string",
-    fmsg("Invalid background", trc),
+    "Invalid background",
   );
   return {
     summary: summary.trim(),
@@ -108,7 +110,8 @@ export function toFinding(
   results: SearchResult[],
   parsed: ParsedSummary,
 ): Finding {
-  return Finding.parse({
+  const {at} = tracer("toFinding", {query: item.query});
+  return parseWith(at("Parse finding"), Finding, {
     query: item.query,
     parentQuery: item.parentQuery,
     rootQuery: item.rootQuery,
@@ -215,10 +218,11 @@ export type ReportPromptInput = {
 };
 
 export function findingToItem(finding: Finding): ReportItem {
-  const fmsg = (...m: (string | Trace)[]) => `[findingToItem] ${m.join("; ")}`;
+  const {at} = tracer("findingToItem", {query: finding.query});
   assert(
+    at("Check rootQuery"),
     finding.rootQuery !== undefined,
-    fmsg("No rootQuery", `query=${finding.query}`),
+    "No rootQuery",
   );
   const head = `### ${finding.query}\n${finding.summary}`;
   const background = finding.background;

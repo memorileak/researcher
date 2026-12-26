@@ -1,14 +1,15 @@
-import {assert, attempt, str, Trace} from "unhappy";
+import {assert, attempt, attemptSync, tracer} from "unhappy";
 import {isNonEmptyString} from "./parse.js";
 import type {Env} from "../struct/Env.js";
 import {SearchResult} from "../struct/SearchResult.js";
 import type {FetchFn} from "../struct/Shared.js";
+import {fetchJson} from "./providers/http.js";
+import {parseWith} from "./zodParse.js";
 import {countWords} from "./tokens.js";
 
 const BRAVE_URL = "https://api.search.brave.com/res/v1/llm/context";
 const MAX_QUERY_CHARS = 600;
 const MAX_QUERY_WORDS = 75;
-const BODY_EXCERPT = 300;
 
 export type SearchLimits = {topK: number; maxContextTokens: number};
 
@@ -18,15 +19,18 @@ export async function braveSearch(
   limits: SearchLimits,
   fetchFn: FetchFn,
 ): Promise<SearchResult[]> {
-  const fmsg = (...m: (string | Trace)[]) => `[braveSearch] ${m.join("; ")}`;
-  const trc = Trace.new();
-  trc.pushEntries({query, ...limits});
-  assert(isNonEmptyString(env.braveApiKey), fmsg("No Brave API key", trc));
+  const {at} = tracer("braveSearch", {query, ...limits});
   const apiKey = env.braveApiKey;
-  assert(query.length <= MAX_QUERY_CHARS, fmsg("Query too long", trc));
+  assert(at("Check API key"), isNonEmptyString(apiKey), "No Brave API key");
   assert(
+    at("Check query length"),
+    query.length <= MAX_QUERY_CHARS,
+    "Query too long",
+  );
+  assert(
+    at("Check query words"),
     countWords(query) <= MAX_QUERY_WORDS,
-    fmsg("Query has too many words", trc),
+    "Query has too many words",
   );
 
   const url = new URL(BRAVE_URL);
@@ -37,32 +41,36 @@ export async function braveSearch(
     String(limits.maxContextTokens),
   );
 
-  const body = await attempt<unknown>(fmsg("Request", trc), async () => {
-    const res = await fetchFn(url, {
-      headers: {"Accept": "application/json", "X-Subscription-Token": apiKey},
-    });
-    if (!res.ok) {
-      const text = await res.text().catch(() => "");
-      assert(
-        false,
-        fmsg(`HTTP ${str(res.status)}`, text.slice(0, BODY_EXCERPT)),
-      );
-    }
-    return res.json();
-  });
-  return attempt(fmsg("Parse response", trc), async () => parseResults(body));
+  const init = {
+    headers: {"Accept": "application/json", "X-Subscription-Token": apiKey},
+  };
+  const body = await attempt(at("Request"), () =>
+    fetchJson(url, init, fetchFn),
+  );
+  return attemptSync(at("Parse response"), () => parseResults(body));
 }
 
 function parseResults(body: unknown): SearchResult[] {
-  const fmsg = (...m: (string | Trace)[]) => `[parseResults] ${m.join("; ")}`;
-  assert(typeof body === "object" && body !== null, fmsg("Body not an object"));
+  const {at} = tracer("parseResults");
+  assert(
+    at("Check body"),
+    typeof body === "object" && body !== null,
+    "Body not an object",
+  );
   const grounding: unknown = "grounding" in body ? body.grounding : undefined;
   assert(
+    at("Check grounding"),
     typeof grounding === "object" && grounding !== null,
-    fmsg("No grounding"),
+    "No grounding",
   );
   const generic: unknown =
     "generic" in grounding ? grounding.generic : undefined;
-  assert(Array.isArray(generic), fmsg("grounding.generic not an array"));
-  return generic.map((r: unknown) => SearchResult.parse(r));
+  assert(
+    at("Check generic"),
+    Array.isArray(generic),
+    "grounding.generic not an array",
+  );
+  return generic.map((r: unknown, i: number) =>
+    parseWith(at(`Parse result ${i}`), SearchResult, r),
+  );
 }

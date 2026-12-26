@@ -186,8 +186,11 @@ importers:
   .:
     dependencies:
       unhappy:
-        specifier: https://github.com/memorileak/unhappy/releases/download/v1.0.5/unhappy-1.0.5.tgz
-        version: https://github.com/memorileak/unhappy/releases/download/v1.0.5/unhappy-1.0.5.tgz
+        specifier: https://github.com/memorileak/unhappy/releases/download/v2.0.0/unhappy-2.0.0.tgz
+        version: https://github.com/memorileak/unhappy/releases/download/v2.0.0/unhappy-2.0.0.tgz
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       '@biomejs/biome':
         specifier: ^2.6.11
@@ -402,6 +405,10 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  object-inspect@1.14.0:
+    resolution: {integrity: sha512-IVgHNlp/jwQX271+Xzoq9LZNTWXxZK+cEOrGBOBxXNbn7fapnZ+Ts6TVMgNOuAezwG2wdtnMX97tTPK6VEnuOQ==}
+    engines: {node: '>= 0.4'}
+
   prettier@3.10.3:
     resolution: {integrity: sha512-BTnIlluKDaNehpeqxmLdnGWzqQymkp9A7bk0oPcKBeXaTGreVa0Kc/Wmu/T1baKNCbxvDPBVCaRP4ZGCfL16QA==}
     engines: {node: '>=14'}
@@ -415,9 +422,12 @@ packages:
   undici-types@8.9.0:
     resolution: {integrity: sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==}
 
-  unhappy@https://github.com/memorileak/unhappy/releases/download/v1.0.5/unhappy-1.0.5.tgz:
-    resolution: {integrity: sha512-GzUrDYPFqOG00M1mZ9259sKcyB7avnunqJeHChdtrljjkmNvq26OufUtK0IwVP97r0nZG5H1+ay1B+QmkRMAJA==, tarball: https://github.com/memorileak/unhappy/releases/download/v1.0.5/unhappy-1.0.5.tgz}
-    version: 1.0.5
+  unhappy@https://github.com/memorileak/unhappy/releases/download/v2.0.0/unhappy-2.0.0.tgz:
+    resolution: {integrity: sha512-bS8Ka3uRceS3ojWKGf1BzndcUjuk2ry/wumB/PdNGMyTTSqJmcwmIjh/Pb3eJnT6+++sPnqaSag3DuFXfgOzqQ==, tarball: https://github.com/memorileak/unhappy/releases/download/v2.0.0/unhappy-2.0.0.tgz}
+    version: 2.0.0
+
+  zod@4.6.7:
+    resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
 
 snapshots:
 
@@ -531,6 +541,8 @@ snapshots:
   '@typescript/typescript-win32-x64@7.1.2':
     optional: true
 
+  object-inspect@1.14.0: {}
+
   prettier@3.10.3: {}
 
   typescript@7.1.2:
@@ -559,4 +571,8 @@ snapshots:
 
   undici-types@8.9.0: {}
 
-  unhappy@https://github.com/memorileak/unhappy/releases/download/v1.0.5/unhappy-1.0.5.tgz: {}
+  unhappy@https://github.com/memorileak/unhappy/releases/download/v2.0.0/unhappy-2.0.0.tgz:
+    dependencies:
+      object-inspect: 1.14.0
+
+  zod@4.6.7: {}

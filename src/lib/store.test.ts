@@ -3,6 +3,7 @@ import {mkdtemp, mkdir, readdir, rm, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import path from "node:path";
 import {test} from "node:test";
+import {errmsgMatches, startState} from "../node/testUtil.js";
 import {Config} from "../struct/Config.js";
 import {ResearchState} from "../struct/ResearchState.js";
 import {
@@ -47,7 +48,7 @@ test("assertValidSlug rejects path traversal and bad shapes", () => {
 
 test("saveState then loadState round-trips", async () => {
   await withTmp(async (dir) => {
-    const s = ResearchState.start("my-slug", ["a", "b"], Config.defaults());
+    const s = startState("my-slug", ["a", "b"], Config.parse({}));
     await saveState(dir, s);
     const back = await loadState(dir, "my-slug");
     assert.deepEqual(
@@ -59,26 +60,35 @@ test("saveState then loadState round-trips", async () => {
 
 test("saveState leaves no temp file behind", async () => {
   await withTmp(async (dir) => {
-    await saveState(dir, ResearchState.start("s1", ["a"], Config.defaults()));
+    await saveState(dir, startState("s1", ["a"], Config.parse({})));
     assert.deepEqual(await readdir(path.join(dir, "s1")), ["state.json"]);
   });
 });
 
 test("loadState fails with trace on missing and corrupt files", async () => {
   await withTmp(async (dir) => {
-    await assert.rejects(() => loadState(dir, "nope"), /Read state file/);
+    await assert.rejects(
+      () => loadState(dir, "nope"),
+      errmsgMatches(/Read state file/),
+    );
     await mkdir(path.join(dir, "bad"));
     await writeFile(statePath(dir, "bad"), "{not json");
-    await assert.rejects(() => loadState(dir, "bad"), /Parse JSON/);
+    await assert.rejects(
+      () => loadState(dir, "bad"),
+      errmsgMatches(/Parse JSON/),
+    );
     await writeFile(statePath(dir, "bad"), '{"version":9}');
-    await assert.rejects(() => loadState(dir, "bad"), /Parse state/);
+    await assert.rejects(
+      () => loadState(dir, "bad"),
+      errmsgMatches(/Parse state/),
+    );
   });
 });
 
 test("assertStateAbsent fails when state.json exists", async () => {
   await withTmp(async (dir) => {
     await assertStateAbsent(dir, "s2");
-    await saveState(dir, ResearchState.start("s2", ["a"], Config.defaults()));
+    await saveState(dir, startState("s2", ["a"], Config.parse({})));
     await assert.rejects(() => assertStateAbsent(dir, "s2"), /already exists/);
   });
 });

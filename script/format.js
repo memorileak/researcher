@@ -3,7 +3,7 @@
 import {spawn} from "node:child_process";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
-import {assert, attempt, errstr, str, Trace, tryCatch} from "unhappy";
+import {assert, attempt, errmsg, tracer, tryCatch} from "unhappy";
 
 const rootDir = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -17,11 +17,9 @@ async function main() {
 
 // ======== Steps ========
 async function biomeFormat() {
-  const fmsg = (...m) => `[biomeFormat] ${m.join("; ")}`;
-  const trc = Trace.new();
-  trc.push("cwd", rootDir);
+  const {at, note} = tracer("biomeFormat", {cwd: rootDir});
 
-  const lintCode = await attempt(fmsg("Run biome lint", trc), () =>
+  const lintCode = await attempt(at("Run biome lint"), () =>
     runCommand(
       "pnpm",
       [
@@ -37,37 +35,22 @@ async function biomeFormat() {
       rootDir,
     ),
   );
-  assert(
-    lintCode === 0,
-    fmsg("biome lint failed", `exitCode=${str(lintCode)}`),
-  );
-
-  // const formatCode = await attempt(fmsg("Run biome format", trc), () =>
-  //   runCommand(
-  //     "pnpm",
-  //     ["exec", "biome", "format", "--write", "**/*.{js,ts}"],
-  //     rootDir,
-  //   ),
-  // );
-  // assert(
-  //   formatCode === 0,
-  //   fmsg("biome format failed", `exitCode=${str(formatCode)}`),
-  // );
+  note({lintCode});
+  assert(at("Check biome lint exit code"), lintCode === 0, "biome lint failed");
 }
 
 async function prettierFormat() {
-  const fmsg = (...m) => `[prettierFormat] ${m.join("; ")}`;
-  const trc = Trace.new();
-  trc.push("cwd", rootDir);
+  const {at, note} = tracer("prettierFormat", {cwd: rootDir});
 
-  const exitCode = await attempt(fmsg("Run prettier", trc), () =>
+  const exitCode = await attempt(at("Run prettier"), () =>
     runCommand(
       "pnpm",
       ["exec", "prettier", "--write", "**/*.{js,ts,md}"],
       rootDir,
     ),
   );
-  assert(exitCode === 0, fmsg("prettier failed", `exitCode=${str(exitCode)}`));
+  note({exitCode});
+  assert(at("Check prettier exit code"), exitCode === 0, "prettier failed");
 }
 
 // ======== Helpers ========
@@ -86,7 +69,7 @@ function runCommand(command, args, cwd) {
 async function run() {
   const rs = await tryCatch(main);
   if (rs.error) {
-    console.error(errstr(rs.error));
+    console.error(errmsg(rs.error));
     process.exit(1);
   }
 }

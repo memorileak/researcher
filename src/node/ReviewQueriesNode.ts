@@ -1,4 +1,4 @@
-import {assert, Trace} from "unhappy";
+import {assert, tracer} from "unhappy";
 import {Node} from "../lib/pocketflow.js";
 import {
   renderReviewFile,
@@ -14,18 +14,18 @@ type Prep = {view: ReviewView; ask: AskFn};
 
 export class ReviewQueriesNode extends Node<Shared> {
   async prep(shared: Shared): Promise<Prep> {
-    const fmsg = (...m: (string | Trace)[]) =>
-      `[ReviewQueriesNode.prep] ${m.join("; ")}`;
+    const {at} = tracer("ReviewQueriesNode.prep");
     const state = needState(shared);
-    assert(state.pendingReview.isPending(), fmsg("No pending review"));
-    const finding = state.pendingReview.finding;
+    const pending = state.pendingReview;
+    assert(at("Check pending"), pending !== null, "No pending review");
+    const finding = pending.finding;
     const view: ReviewView = {
       file: reviewPath(needBaseDir(shared), needSlug(state)),
       query: finding.query,
       summary: finding.summary,
       background: finding.background,
       recommended: finding.recommendedQueries,
-      explored: [...state.explored],
+      explored: state.explored,
     };
     return {view, ask: needAsk(shared)};
   }

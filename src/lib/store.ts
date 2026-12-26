@@ -1,30 +1,28 @@
 import {mkdir, readFile, rename, writeFile, access} from "node:fs/promises";
 import path from "node:path";
-import {assert, attempt, Trace, tryCatch} from "unhappy";
+import {assert, attempt, tracer, tryCatch} from "unhappy";
 import {isNonEmptyString} from "./parse.js";
 import {ResearchState} from "../struct/ResearchState.js";
+import {parseWith} from "./zodParse.js";
 
 const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const MAX_SLUG_BASE = 50;
 
 export function slugify(firstQuery: string, now: Date = new Date()): string {
-  const fmsg = (...m: (string | Trace)[]) => `[slugify] ${m.join("; ")}`;
+  const {at} = tracer("slugify", {firstQuery});
   const base = firstQuery
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, MAX_SLUG_BASE)
     .replace(/-+$/g, "");
-  assert(base !== "", fmsg("Query has no usable characters"));
+  assert(at("Check base"), base !== "", "Query has no usable characters");
   return `${base}-${now.getTime().toString(36)}`;
 }
 
 export function assertValidSlug(slug: string): void {
-  const fmsg = (...m: (string | Trace)[]) =>
-    `[assertValidSlug] ${m.join("; ")}`;
-  const trc = Trace.new();
-  trc.push("slug", slug);
-  assert(SLUG_PATTERN.test(slug), fmsg("Invalid slug", trc));
+  const {at} = tracer("assertValidSlug", {slug});
+  assert(at("Check slug"), SLUG_PATTERN.test(slug), "Invalid slug");
 }
 
 export function dataDir(baseDir: string, slug: string): string {
@@ -53,61 +51,57 @@ export async function writeFileAtomic(
   file: string,
   content: string,
 ): Promise<void> {
-  const fmsg = (...m: (string | Trace)[]) =>
-    `[writeFileAtomic] ${m.join("; ")}`;
-  const trc = Trace.new();
-  trc.push("file", file);
+  const {at} = tracer("writeFileAtomic", {file});
   const tmp = `${file}.tmp`;
 
-  await attempt(fmsg("Create dir", trc), () =>
+  await attempt(at("Create dir"), () =>
     mkdir(path.dirname(file), {recursive: true}),
   );
-  await attempt(fmsg("Write temp file", trc), () => writeFile(tmp, content));
-  await attempt(fmsg("Rename temp file", trc), () => rename(tmp, file));
+  await attempt(at("Write temp file"), () => writeFile(tmp, content));
+  await attempt(at("Rename temp file"), () => rename(tmp, file));
 }
 
 export async function saveState(
   baseDir: string,
   state: ResearchState,
 ): Promise<void> {
-  const fmsg = (...m: (string | Trace)[]) => `[saveState] ${m.join("; ")}`;
-  const trc = Trace.new();
-  assert(isNonEmptyString(state.slug), fmsg("State has no slug", trc));
+  const {at, note} = tracer("saveState", {baseDir});
+  assert(at("Check slug"), isNonEmptyString(state.slug), "State has no slug");
+  note({slug: state.slug});
   const file = statePath(baseDir, state.slug);
-  trc.push("file", file);
+  note({file});
 
   const json = JSON.stringify(state, null, 2);
-  await attempt(fmsg("Write state", trc), () => writeFileAtomic(file, json));
+  await attempt(at("Write state"), () => writeFileAtomic(file, json));
 }
 
 export async function loadState(
   baseDir: string,
   slug: string,
 ): Promise<ResearchState> {
-  const fmsg = (...m: (string | Trace)[]) => `[loadState] ${m.join("; ")}`;
-  const trc = Trace.new();
+  const {at, note} = tracer("loadState", {baseDir, slug});
   const file = statePath(baseDir, slug);
-  trc.push("file", file);
+  note({file});
 
-  const text = await attempt(fmsg("Read state file", trc), () =>
+  const text = await attempt(at("Read state file"), () =>
     readFile(file, "utf8"),
   );
-  const raw: unknown = await attempt(fmsg("Parse JSON", trc), async () =>
+  const raw: unknown = await attempt(at("Parse JSON"), async () =>
     JSON.parse(text),
   );
-  return attempt(fmsg("Parse state", trc), async () =>
-    ResearchState.parse(raw),
-  );
+  return parseWith(at("Parse state"), ResearchState, raw);
 }
 
 export async function assertStateAbsent(
   baseDir: string,
   slug: string,
 ): Promise<void> {
-  const fmsg = (...m: (string | Trace)[]) =>
-    `[assertStateAbsent] ${m.join("; ")}`;
-  const trc = Trace.new();
+  const {at, note} = tracer("assertStateAbsent", {baseDir, slug});
   const file = statePath(baseDir, slug);
-  trc.push("file", file);
-  assert(!(await fileExists(file)), fmsg("Research already exists", trc));
+  note({file});
+  assert(
+    at("Check state absent"),
+    !(await fileExists(file)),
+    "Research already exists",
+  );
 }

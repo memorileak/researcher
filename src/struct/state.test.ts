@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
+import {zodIssueAt} from "../node/testUtil.js";
 import {Config} from "./Config.js";
 import {Env} from "./Env.js";
-import {ResearchState} from "./ResearchState.js";
+import {markExplored, ResearchState, startState} from "./ResearchState.js";
 
 const goodEnv = {
   BRAVE_API_KEY: "b",
@@ -39,44 +40,47 @@ test("Env.parse fails for each missing or invalid variable", () => {
 });
 
 test("ResearchState.start seeds queue and explored from the queries", () => {
-  const s = ResearchState.start("slug", ["a", "b"], Config.defaults());
+  const s = startState("slug", ["a", "b"], Config.parse({}));
   assert.deepEqual(
     s.queue.map((q) => q.query),
     ["a", "b"],
   );
-  assert.deepEqual([...s.explored], ["a", "b"]);
+  assert.deepEqual(s.explored, ["a", "b"]);
   assert.equal(s.queue[0]?.parentQuery, "");
   assert.equal(s.status, "running");
 });
 
 test("ResearchState round-trips through JSON", () => {
-  const s = ResearchState.start("slug", ["a"], Config.defaults());
+  const s = startState("slug", ["a"], Config.parse({}));
   const back = ResearchState.parse(JSON.parse(JSON.stringify(s)));
   assert.deepEqual(
     JSON.parse(JSON.stringify(back)),
     JSON.parse(JSON.stringify(s)),
   );
-  assert.ok(back.explored instanceof Set);
+  assert.deepEqual(back.explored, ["a"]);
 });
 
 test("ResearchState.parse rejects unknown version and bad status", () => {
   const raw = JSON.parse(
-    JSON.stringify(ResearchState.start("s", ["a"], Config.defaults())),
+    JSON.stringify(startState("s", ["a"], Config.parse({}))),
   );
   assert.throws(
     () => ResearchState.parse({...raw, version: 1}),
     /older version/,
   );
-  assert.throws(() => ResearchState.parse({...raw, status: "x"}), /status/);
+  assert.throws(
+    () => ResearchState.parse({...raw, status: "x"}),
+    zodIssueAt("status"),
+  );
   assert.throws(
     () => ResearchState.parse({...raw, queue: [{query: ""}]}),
-    /queue\[0\]/,
+    zodIssueAt("queue.0.query"),
   );
 });
 
 test("ResearchState.parse restores pendingReview", () => {
   const raw = JSON.parse(
-    JSON.stringify(ResearchState.start("s", ["a"], Config.defaults())),
+    JSON.stringify(startState("s", ["a"], Config.parse({}))),
   );
   const pending = {
     item: {
@@ -98,21 +102,21 @@ test("ResearchState.parse restores pendingReview", () => {
     },
   };
   const s = ResearchState.parse({...raw, pendingReview: pending});
-  assert.equal(s.pendingReview.finding.summary, "s");
+  assert.equal(s.pendingReview?.finding.summary, "s");
   assert.throws(
     () => ResearchState.parse({...raw, pendingReview: {item: 1}}),
-    /pendingReview/,
+    zodIssueAt("pendingReview.item"),
   );
 });
 
 test("Config.parse defaults breadthFirst to false and checks the type", () => {
-  assert.equal(Config.defaults().breadthFirst, false);
+  assert.equal(Config.parse({}).breadthFirst, false);
   assert.equal(Config.parse({breadthFirst: true}).breadthFirst, true);
   assert.throws(() => Config.parse({breadthFirst: "yes"}), /breadthFirst/);
 });
 
 test("ResearchState is version 5 and rejects version 4", () => {
-  const s = ResearchState.start("s", ["a"], Config.defaults());
+  const s = startState("s", ["a"], Config.parse({}));
   assert.equal(s.version, 5);
   const raw = JSON.parse(JSON.stringify(s));
   assert.throws(
@@ -123,34 +127,31 @@ test("ResearchState is version 5 and rejects version 4", () => {
 
 test("ResearchState.parse requires config.breadthFirst", () => {
   const raw = JSON.parse(
-    JSON.stringify(ResearchState.start("s", ["a"], Config.defaults())),
+    JSON.stringify(startState("s", ["a"], Config.parse({}))),
   );
   delete raw.config.breadthFirst;
   assert.throws(() => ResearchState.parse(raw), /breadthFirst/);
 });
 
 test("ResearchState.start sets root items and no pending decomposition", () => {
-  const s = ResearchState.start("s", ["a b"], Config.defaults());
+  const s = startState("s", ["a b"], Config.parse({}));
   const item = s.queue[0];
   assert.equal(item?.rootQuery, "a b");
   assert.equal(item?.decomposed, false);
   assert.equal(item?.splitFrom, "");
-  assert.equal(s.pendingDecomposition.isPending(), false);
+  assert.equal(s.pendingDecomposition, null);
   const json = JSON.parse(JSON.stringify(s));
   assert.equal(json.pendingDecomposition, null);
-  assert.equal(
-    ResearchState.parse(json).pendingDecomposition.isPending(),
-    false,
-  );
+  assert.equal(ResearchState.parse(json).pendingDecomposition, null);
 });
 
 test("ResearchState round-trips pendingDecomposition and rejects both pendings", () => {
-  const s = ResearchState.start("s", ["a"], Config.defaults());
+  const s = startState("s", ["a"], Config.parse({}));
   const item = s.queue[0];
   const raw = JSON.parse(JSON.stringify(s));
   raw.pendingDecomposition = {item, subQueries: ["x", "y"]};
   const parsed = ResearchState.parse(raw);
-  assert.deepEqual(parsed.pendingDecomposition.subQueries, ["x", "y"]);
+  assert.deepEqual(parsed.pendingDecomposition?.subQueries, ["x", "y"]);
   raw.pendingReview = {
     item,
     finding: {
@@ -189,7 +190,7 @@ function fixtureState(extra: Record<string, unknown>): Record<string, unknown> {
   return {
     version: 5,
     slug: "slug",
-    config: JSON.parse(JSON.stringify(Config.defaults())),
+    config: JSON.parse(JSON.stringify(Config.parse({}))),
     queue: [fixtureItem],
     explored: ["q"],
     findings: [fixtureFinding],
@@ -202,24 +203,30 @@ function fixtureState(extra: Record<string, unknown>): Record<string, unknown> {
 
 test("v5 state with nothing pending round-trips byte for byte", () => {
   const raw = fixtureState({});
-  const out = JSON.parse(JSON.stringify(ResearchState.parse(raw)));
-  assert.deepEqual(out, raw);
+  assert.equal(
+    JSON.stringify(ResearchState.parse(raw), null, 2),
+    JSON.stringify(raw, null, 2),
+  );
 });
 
 test("v5 state with pendingReview round-trips byte for byte", () => {
   const raw = fixtureState({
     pendingReview: {item: fixtureItem, finding: fixtureFinding},
   });
-  const out = JSON.parse(JSON.stringify(ResearchState.parse(raw)));
-  assert.deepEqual(out, raw);
+  assert.equal(
+    JSON.stringify(ResearchState.parse(raw), null, 2),
+    JSON.stringify(raw, null, 2),
+  );
 });
 
 test("v5 state with pendingDecomposition round-trips byte for byte", () => {
   const raw = fixtureState({
     pendingDecomposition: {item: fixtureItem, subQueries: ["a", "b"]},
   });
-  const out = JSON.parse(JSON.stringify(ResearchState.parse(raw)));
-  assert.deepEqual(out, raw);
+  assert.equal(
+    JSON.stringify(ResearchState.parse(raw), null, 2),
+    JSON.stringify(raw, null, 2),
+  );
 });
 
 test("ResearchState.parse rejects both pendings set", () => {
@@ -234,14 +241,17 @@ test("ResearchState.parse rejects a non-5 version", () => {
   assert.throws(() => ResearchState.parse(fixtureState({version: 4})), /older/);
 });
 
-test("ResearchState.new is zero-valued and serializes with null pendings", () => {
-  const s = ResearchState.new();
-  assert.equal(s.version, 0);
-  assert.equal(s.slug, "");
-  assert.deepEqual(s.queue, []);
-  assert.equal(s.explored.size, 0);
-  assert.equal(s.status, "running");
-  const json = JSON.parse(JSON.stringify(s));
-  assert.equal(json.pendingReview, null);
-  assert.deepEqual(json.explored, []);
+test("markExplored adds each query once and keeps order", () => {
+  const s = startState("s", ["a"], Config.parse({}));
+  markExplored(s, ["b", "a", "c", "b"]);
+  assert.deepEqual(s.explored, ["a", "b", "c"]);
+});
+
+test("ResearchState.parse accepts a missing pending field as null", () => {
+  const raw = fixtureState({});
+  delete raw["pendingReview"];
+  delete raw["pendingDecomposition"];
+  const s = ResearchState.parse(raw);
+  assert.equal(s.pendingReview, null);
+  assert.equal(s.pendingDecomposition, null);
 });

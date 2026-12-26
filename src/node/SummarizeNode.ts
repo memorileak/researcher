@@ -1,4 +1,4 @@
-import {assert, attempt, Trace} from "unhappy";
+import {attempt, tracer} from "unhappy";
 import {makeChat} from "../lib/llm.js";
 import {Node} from "../lib/pocketflow.js";
 import {
@@ -6,12 +6,17 @@ import {
   parseSummaryResponse,
   toFinding,
 } from "../lib/prompt.js";
-import {needBaseDir, needFetch, needState} from "../lib/shared.js";
+import {
+  needBaseDir,
+  needCurrent,
+  needEnv,
+  needFetch,
+  needState,
+} from "../lib/shared.js";
 import {saveState} from "../lib/store.js";
 import type {Config} from "../struct/Config.js";
 import type {Env} from "../struct/Env.js";
 import type {Finding} from "../struct/Finding.js";
-import {PendingReview} from "../struct/PendingReview.js";
 import type {QueueItem} from "../struct/QueueItem.js";
 import type {SearchResult} from "../struct/SearchResult.js";
 import type {FetchFn, Shared} from "../struct/Shared.js";
@@ -27,49 +32,37 @@ type Prep = {
 
 export class SummarizeNode extends Node<Shared> {
   async prep(shared: Shared): Promise<Prep> {
-    const fmsg = (...m: (string | Trace)[]) =>
-      `[SummarizeNode.prep] ${m.join("; ")}`;
-    assert(shared.current.query !== "", fmsg("No current item"));
     const state = needState(shared);
     return {
-      env: shared.env,
+      env: needEnv(shared),
       fetchFn: needFetch(shared),
-      item: shared.current,
+      item: needCurrent(shared),
       results: shared.results,
-      explored: [...state.explored],
+      explored: state.explored,
       config: state.config,
     };
   }
 
   async exec(prep: Prep): Promise<Finding> {
-    const fmsg = (...m: (string | Trace)[]) =>
-      `[SummarizeNode.exec] ${m.join("; ")}`;
-    const trc = Trace.new();
-    trc.push("query", prep.item.query);
+    const {at} = tracer("SummarizeNode.exec", {query: prep.item.query});
     const chat = makeChat(prep.env, prep.fetchFn);
 
-    const reply = await attempt(fmsg("LLM call", trc), () =>
+    const reply = await attempt(at("LLM call"), () =>
       chat([{role: "user", content: buildSummaryPrompt(prep)}]),
     );
-    const parsed = await attempt(fmsg("Parse LLM reply", trc), async () =>
+    const parsed = await attempt(at("Parse LLM reply"), async () =>
       parseSummaryResponse(reply, prep.config.enrich),
     );
     return toFinding(prep.item, prep.results, parsed);
   }
 
   async post(shared: Shared, prep: Prep, finding: Finding): Promise<undefined> {
-    const fmsg = (...m: (string | Trace)[]) =>
-      `[SummarizeNode.post] ${m.join("; ")}`;
-    const trc = Trace.new();
-    trc.push("query", prep.item.query);
+    const {at} = tracer("SummarizeNode.post", {query: prep.item.query});
     const state = needState(shared);
 
-    const pending = PendingReview.new();
-    pending.item = prep.item;
-    pending.finding = finding;
     state.findings.push(finding);
-    state.pendingReview = pending;
-    await attempt(fmsg("Save state", trc), () =>
+    state.pendingReview = {item: prep.item, finding};
+    await attempt(at("Save state"), () =>
       saveState(needBaseDir(shared), state),
     );
     return undefined;
