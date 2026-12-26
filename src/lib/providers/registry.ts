@@ -1,6 +1,6 @@
 import {anthropic} from "./anthropic.js";
-import {openaiChat} from "./openaiChat.js";
-import {openaiResponses} from "./openaiResponses.js";
+import {openaiChat} from "./openai-chat.js";
+import {openaiResponses} from "./openai-responses.js";
 import type {Protocol} from "./types.js";
 
 export type ApiStyle = "chat" | "responses";

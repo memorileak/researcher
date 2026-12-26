@@ -1,15 +1,14 @@
-import {assert, Trace} from "unhappy";
+import {assert, tracer} from "unhappy";
 import {Node} from "../lib/pocketflow.js";
 import {needState} from "../lib/shared.js";
 import type {Shared} from "../struct/Shared.js";
 
 export class PickQueryNode extends Node<Shared> {
   async post(shared: Shared): Promise<undefined> {
-    const fmsg = (...m: (string | Trace)[]) =>
-      `[PickQueryNode.post] ${m.join("; ")}`;
+    const {at} = tracer("PickQueryNode.post");
     const queue = needState(shared).queue;
     const item = queue.shift();
-    assert(item !== undefined, fmsg("Queue is empty"));
+    assert(at("Check queue"), item !== undefined, "Queue is empty");
 
     shared.current = item;
     shared.results = [];

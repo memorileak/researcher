@@ -1,11 +1,14 @@
-import {assert, attempt, Trace} from "unhappy";
+import {assert, attempt, tracer} from "unhappy";
+import {isObject} from "../parse.js";
 import {postJson, validReq} from "./http.js";
 import type {Protocol} from "./types.js";
 
 export const openaiResponses: Protocol = async (req, fetchFn) => {
-  const fmsg = (...m: (string | Trace)[]) =>
-    `[openaiResponses] ${m.join("; ")}`;
-  const r = validReq(req, fmsg);
+  const {at} = tracer("openaiResponses", {
+    model: req.model,
+    baseUrl: req.baseUrl,
+  });
+  const r = validReq(req, at);
   const body: Record<string, unknown> = {model: r.model, input: r.messages};
   if (r.maxOutputTokens > 0) {
     body["max_output_tokens"] = r.maxOutputTokens;
@@ -17,24 +20,22 @@ export const openaiResponses: Protocol = async (req, fetchFn) => {
     body,
     fetchFn,
   );
-  return attempt(fmsg("Extract content"), async () => extractText(reply));
+  return attempt(at("Extract content"), async () => extractText(reply));
 };
 
 function extractText(body: unknown): string {
-  const fmsg = (...m: (string | Trace)[]) => `[extractText] ${m.join("; ")}`;
-  const trc = Trace.new();
-  trc.push("body", body);
-  assert(typeof body === "object" && body !== null, fmsg("Not an object", trc));
+  const {at} = tracer("extractText", {body});
+  assert(at("Check body"), isObject(body), "Not an object");
   const output: unknown = "output" in body ? body.output : undefined;
-  assert(Array.isArray(output), fmsg("No output", trc));
+  assert(at("Check output"), Array.isArray(output), "No output");
 
   const text = output.flatMap(messageParts).join("");
-  assert(text.trim() !== "", fmsg("Empty content", trc));
+  assert(at("Check text"), text.trim() !== "", "Empty content");
   return text;
 }
 
 function messageParts(item: unknown): string[] {
-  if (typeof item !== "object" || item === null) {
+  if (!isObject(item)) {
     return [];
   }
   if (!("type" in item) || item.type !== "message") {

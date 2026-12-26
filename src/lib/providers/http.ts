@@ -1,16 +1,14 @@
-import {assert, attempt, str, Trace} from "unhappy";
+import {assert, attempt, tracer} from "unhappy";
+import type {FnTraceAt} from "unhappy";
 import type {FetchFn} from "../../struct/Shared.js";
 import type {ChatRequest} from "./types.js";
 
 const BODY_EXCERPT = 300;
 
-export function validReq(
-  req: ChatRequest,
-  fmsg: (...m: string[]) => string,
-): ChatRequest {
-  assert(req.messages.length > 0, fmsg("No messages"));
-  assert(req.model !== "", fmsg("No model"));
-  assert(req.baseUrl !== "", fmsg("No base url"));
+export function validReq(req: ChatRequest, at: FnTraceAt): ChatRequest {
+  assert(at("Check messages"), req.messages.length > 0, "No messages");
+  assert(at("Check model"), req.model !== "", "No model");
+  assert(at("Check base url"), req.baseUrl !== "", "No base url");
   return req;
 }
 
@@ -20,22 +18,30 @@ export async function postJson(
   body: unknown,
   fetchFn: FetchFn,
 ): Promise<unknown> {
-  const fmsg = (...m: (string | Trace)[]) => `[postJson] ${m.join("; ")}`;
-  const trc = Trace.new();
-  trc.push("url", url);
-  return attempt<unknown>(fmsg("Request", trc), async () => {
-    const res = await fetchFn(url, {
-      method: "POST",
-      headers: {"Content-Type": "application/json", ...headers},
-      body: JSON.stringify(body),
-    });
-    if (!res.ok) {
-      const text = await res.text().catch(() => "");
-      assert(
-        false,
-        fmsg(`HTTP ${str(res.status)}`, text.slice(0, BODY_EXCERPT)),
-      );
-    }
-    return res.json();
-  });
+  const {at} = tracer("postJson", {url});
+  const init = {
+    method: "POST",
+    headers: {"Content-Type": "application/json", ...headers},
+    body: JSON.stringify(body),
+  };
+  return attempt(at("Request"), () => fetchJson(url, init, fetchFn));
+}
+
+export async function fetchJson(
+  url: string | URL,
+  init: RequestInit,
+  fetchFn: FetchFn,
+): Promise<unknown> {
+  const {at, note} = tracer("fetchJson", {url: String(url)});
+  const res = await attempt(at("Fetch"), () => fetchFn(url, init));
+  note({status: res.status});
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    assert(
+      at("Check HTTP status"),
+      false,
+      `HTTP ${res.status}: ${text.slice(0, BODY_EXCERPT)}`,
+    );
+  }
+  return attempt(at("Read JSON"), () => res.json());
 }

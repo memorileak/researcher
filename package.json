@@ -6,8 +6,9 @@
     "researcher": "./dist/index.js"
   },
   "scripts": {
-    "test": "node ./script/build.js && node --test \"dist/**/*.test.js\"",
+    "test": "node ./script/build.js && node ./script/chkassrt.js && node --test \"dist-test/**/*.test.js\"",
     "build": "node ./script/build.js",
+    "lint:assert": "node ./script/chkassrt.js",
     "format": "node ./script/format.js",
     "start:debug": "pnpm run build && node --inspect-brk=0.0.0.0:9292 ./dist/index.js",
     "start": "pnpm run build && node ./dist/index.js"
@@ -30,6 +31,7 @@
     "typescript": "^7.1.2"
   },
   "dependencies": {
-    "unhappy": "https://github.com/memorileak/unhappy/releases/download/v1.0.5/unhappy-1.0.5.tgz"
+    "unhappy": "https://github.com/memorileak/unhappy/releases/download/v2.0.0/unhappy-2.0.0.tgz",
+    "zod": "^4.6.7"
   }
 }

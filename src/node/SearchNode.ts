@@ -1,7 +1,7 @@
-import {assert, attempt, Trace} from "unhappy";
+import {attempt, tracer} from "unhappy";
 import {braveSearch} from "../lib/brave.js";
 import {Node} from "../lib/pocketflow.js";
-import {needFetch, needState} from "../lib/shared.js";
+import {needCurrent, needEnv, needFetch, needState} from "../lib/shared.js";
 import type {Env} from "../struct/Env.js";
 import type {SearchResult} from "../struct/SearchResult.js";
 import type {FetchFn, Shared} from "../struct/Shared.js";
@@ -16,25 +16,20 @@ type Prep = {
 
 export class SearchNode extends Node<Shared> {
   async prep(shared: Shared): Promise<Prep> {
-    const fmsg = (...m: (string | Trace)[]) =>
-      `[SearchNode.prep] ${m.join("; ")}`;
-    assert(shared.current.query !== "", fmsg("No current query"));
+    const current = needCurrent(shared);
     const config = needState(shared).config;
     return {
       maxContextTokens: config.maxContextTokens,
-      env: shared.env,
-      query: shared.current.query,
+      env: needEnv(shared),
+      query: current.query,
       topK: config.searchTopK,
       fetchFn: needFetch(shared),
     };
   }
 
   async exec(prep: Prep): Promise<SearchResult[]> {
-    const fmsg = (...m: (string | Trace)[]) =>
-      `[SearchNode.exec] ${m.join("; ")}`;
-    const trc = Trace.new();
-    trc.push("query", prep.query);
-    return attempt(fmsg("Brave search", trc), () =>
+    const {at} = tracer("SearchNode.exec", {query: prep.query});
+    return attempt(at("Brave search"), () =>
       braveSearch(
         prep.env,
         prep.query,

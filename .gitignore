@@ -2,6 +2,7 @@ node_modules
 .pnpm-store/
 .codegraph/
 dist/
+dist-test/
 data/
 .envrc
 test.sh
